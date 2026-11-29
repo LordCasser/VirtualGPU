@@ -121,7 +121,7 @@ Most inference kernels are tuned for data center cards, so the model has to work
 - [ ] Thread block clusters and distributed shared memory, for the kernels Triton emits them in
 - [ ] New microbenchmarks for each mechanism, under the same no fitting rule
 - [ ] Fix the measurement problems in the rtxpro6000 and a100-80gb profiles (issue #8)
-- [ ] R1 speed fix with bit-identical predictions, then score R1 on the `sync-load-share` points on GB10 and the RTX 4070 and switch it on only if it is adopted on both and no archived case is more than 10 times slower to predict (#47, [registration](docs/results/analysis/v0.3-l1-reuse-model-registration.md))
+- [ ] R1 speed fix with bit-identical predictions, then register the scoring profiles, speed test and open scoring details, and score R1 on the `sync-load-share` points on GB10 and the RTX 4070 and switch it on only if it is adopted on both and no archived case is more than 10 times slower to predict (#47, [registration](docs/results/analysis/v0.3-l1-reuse-model-registration.md))
 - [ ] Registered diagnosis of launch timing under WSL on the RTX 4070 (`launch` and `launch_cost_by_frame`), then measure its carried launch and spill fields if the capture design is fixed (#27)
 - [ ] Registered profile change that takes in the measured local memory rates on GB10 and the RTX 4070 ([GB10](docs/results/analysis/v0.3-local-bw-gb10-result.md), [RTX 4070](docs/results/analysis/v0.3-local-bw-rtx4070-result.md))
 - [ ] Recollect `spill_reload_latency_by_count` with the launch cost taken out, and measure `non_mma_issue_rate_per_sm_gips` and the estimated local memory rates, on the other bundled profiles
