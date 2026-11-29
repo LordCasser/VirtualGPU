@@ -11,6 +11,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from microbench.mix_issue_kernel import CUDA_HEADER, emit_kernel
+from microbench.mix_issue_semantics import effect
 from microbench.mix_issue_static import static_matrix
 from microbench.mix_issue_terminal import prove_terminal
 
@@ -83,26 +84,37 @@ def branch_target(insn):
     if insn.op not in ("BRA", "BRA.U", "CALL.REL.NOINC"):
         return None
     last = insn.operands[-1]
+    if insn.op == "CALL.REL.NOINC" and len(insn.operands) != 1:
+        return None
     return int(last, 16) if re.fullmatch(r"0x[0-9a-f]+", last) else None
 
 
 def guard(insn):
-    if insn.op == "BRA.U" and len(insn.operands) == 2:
-        return insn.operands[0]
+    if insn.op in ("BRA", "BRA.U"):
+        reads = effect(insn).reads
+        return reads[0] if reads else ""
     return insn.pred.removeprefix("@")
 
 
 def is_counter(insn):
-    args = [s for s in insn.operands if s not in ("PT", "UPT")]
-    return (
-        insn.op in ("IADD3", "UIADD3", "IADD")
-        and not insn.pred
-        and len(args) >= 3
-        and re.fullmatch(r"U?R\d+", args[0])
-        and args[0] == args[1]
-        and args[2] in ("0x1", "-0x1")
-        and (len(args) == 3 or args[3] in ("RZ", "URZ"))
-    )
+    if insn.pred:
+        return False
+    if insn.op == "IADD":
+        args = insn.operands
+        return (
+            len(args) == 3
+            and REG.fullmatch(args[0]) is not None
+            and args[0] == args[1]
+            and args[2] in {"0x1", "-0x1"}
+        )
+    if insn.op not in {"IADD3", "UIADD3"}:
+        return False
+    try:
+        decoded = effect(insn)
+    except ValueError:
+        return False
+    value, delta, zero = decoded.reads
+    return decoded.writes == (value,) and delta in {"0x1", "-0x1"} and zero in {"RZ", "URZ"}
 
 
 def parse_payload(insn):
@@ -255,9 +267,11 @@ def inspect_body(rows, resources, spec, arch, parameters):
         for r in rows
         if r.op in ("BRA", "BRA.U") and (target := branch_target(r)) is not None and target < r.pc
     ]
-    if len(edges) != 1:
+    if not edges:
         errors.append("not exactly one loop back edge")
         return receipt
+    # A proved, contiguous payload loop must precede both marker paths.
+    # Any later backward branch is accounted for separately by those paths.
     back = edges[0]
     start = branch_target(back)
     loop = [r for r in rows if start <= r.pc <= back.pc]
@@ -281,7 +295,13 @@ def inspect_body(rows, resources, spec, arch, parameters):
         errors.append("a payload operation has unverified operands")
     else:
         checks["operands"] = "passed"
-    if len(counters) != 1 or len(compares) != 1 or counters[0].pc >= compares[0].pc:
+    try:
+        back_guard = guard(back)
+    except ValueError:
+        back_guard = None
+    if back_guard is None:
+        errors.append("unverified loop branch operands")
+    elif len(counters) != 1 or len(compares) != 1 or counters[0].pc >= compares[0].pc:
         errors.append("unverified loop counter and compare")
     elif calls:
         call = calls[0]
@@ -294,7 +314,7 @@ def inspect_body(rows, resources, spec, arch, parameters):
             and rows[idx - 1] == call
             and call.pc + 16 == back.pc
             and back.op == "BRA"
-            and not guard(back)
+            and not back_guard
             and idx + 1 < len(rows)
             and branch_target(call) == rows[idx + 1].pc == back.pc + 16
             and compares[0].pc < call.pc
@@ -303,7 +323,9 @@ def inspect_body(rows, resources, spec, arch, parameters):
             errors.append("unverified sm_89 CALL exit structure or predicate")
         else:
             checks["call"] = checks["control"] = "passed"
-    elif not condition_matches(compares[0], counters[0], guard(back), exit_if_taken=False):
+    elif not back_guard or not condition_matches(
+        compares[0], counters[0], back_guard, exit_if_taken=False
+    ):
         errors.append("unverified ordinary loop branch predicate")
     else:
         checks["control"] = "passed"
@@ -331,7 +353,7 @@ def inspect_body(rows, resources, spec, arch, parameters):
     try:
         if parameters is None:
             raise ValueError("unverified runtime kernel parameter locations")
-        receipt["terminal"] = prove_terminal(
+        terminal = prove_terminal(
             rows,
             start,
             back,
@@ -342,6 +364,11 @@ def inspect_body(rows, resources, spec, arch, parameters):
             spec["opcodes"],
             counters[0].operands[0] if len(counters) == 1 else None,
         )
+        receipt["terminal"] = terminal
+        if {(row.pc, branch_target(row)) for row in edges[1:]} != set(
+            terminal["post_marker_back_jumps"]
+        ):
+            raise ValueError("additional backward branch lacks post-marker path proof")
         checks["terminal"] = "passed"
     except ValueError as error:
         errors.append(str(error))

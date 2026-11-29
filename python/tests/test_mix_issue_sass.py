@@ -12,6 +12,7 @@ from microbench.mix_issue_sass import (
     CHECKS,
     ROTATION_PTX,
     Insn,
+    branch_target,
     check_matrix,
     condition_matches,
     inspect_body,
@@ -24,6 +25,7 @@ from microbench.mix_issue_sass import (
     source_rotation_sites,
     validate_pair_terminals,
 )
+from microbench.mix_issue_semantics import LOADS, STORES, effect
 from microbench.mix_issue_static import generate, static_matrix
 from microbench.mix_issue_terminal import chain_order, prove_entry
 
@@ -136,7 +138,7 @@ def terminal_rows(
         append("CALL.REL.NOINC", f"{(len(rows) + 2) * 16:#x}", "@!P0")
     back = append("BRA", f"{start:#x}", "" if call else "@P0")
     for _ in range(rotations):
-        append("SHF.L.W.U32", "R8, R2, 0x5, R2")
+        append("SHF.L.W.U32.HI", "R8, R2, 0x5, R2")
     append("LOP3.LUT", "R8, R8, R4, RZ, 0x3c, !PT")
     append(
         "ISETP.GT.U32.AND" if swapped else "ISETP.LT.U32.AND",
@@ -482,10 +484,8 @@ def test_loading_threshold_after_first_start_marker_is_rejected(arch):
 @pytest.mark.parametrize(
     "opcode,shift",
     [
-        ("SHF.L.W.U32", "0x5"),
         ("SHF.L.W.U32.HI", "0x5"),
         ("SHF.R.W.U32", "0x1b"),
-        ("SHF.R.W.U32.HI", "0x1b"),
     ],
 )
 def test_registered_rotation_native_forms(arch, opcode, shift):
@@ -500,12 +500,14 @@ def test_registered_rotation_native_forms(arch, opcode, shift):
 @pytest.mark.parametrize(
     "opcode,operands,predicate",
     [
-        ("SHF.R.W.U32.HI", "R8, R2, 0x5, R2", ""),
+        ("SHF.L.W.U32", "R8, R2, 0x5, R2", ""),
+        ("SHF.R.W.U32.HI", "R8, R2, 0x1b, R2", ""),
+        ("SHF.R.W.U32", "R8, R2, 0x5, R2", ""),
         ("SHF.L.W.U32.HI", "R8, R2, 0x1b, R2", ""),
-        ("SHF.L.W.U32", "R8, R2, 0x6, R2", ""),
-        ("SHF.L.W.U32", "R8, R2, 0x100000005, R2", ""),
-        ("SHF.L.W.U32", "R8, R2, 0x5, R3", ""),
-        ("SHF.L.W.U32", "R8, 0x2, 0x5, 0x2", ""),
+        ("SHF.L.W.U32.HI", "R8, R2, 0x6, R2", ""),
+        ("SHF.L.W.U32.HI", "R8, R2, 0x100000005, R2", ""),
+        ("SHF.L.W.U32.HI", "R8, R2, 0x5, R3", ""),
+        ("SHF.L.W.U32.HI", "R8, 0x2, 0x5, 0x2", ""),
         ("SHF.L.W.U32.EXTRA", "R8, R2, 0x5, R2", ""),
         ("SHF.L.W.S32.HI", "R8, R2, 0x5, R2", ""),
         ("SHF.L.W.U64", "R8, R2, 0x5, R2", ""),
@@ -560,3 +562,149 @@ def test_bound_source_rotation_sites_and_rehashed_source_mutation(tmp_path):
     ):
         check_matrix(bundle, result)
     assert not result.exists()
+
+
+@pytest.mark.parametrize("opcode,words", sorted(LOADS.items()))
+def test_exact_global_load_variants_keep_descriptor_address_and_register_width(opcode, words):
+    row = instruction(0, opcode, "R2, desc[UR6][R46.64+0x28]")
+    decoded = effect(row)
+    assert decoded.kind == "load"
+    assert decoded.reads == ("R46", "R47", "UR6")
+    assert decoded.writes == tuple(f"R{i + 2}" for i in range(words))
+
+
+@pytest.mark.parametrize("opcode,words", sorted(STORES.items()))
+def test_exact_global_store_variants_keep_descriptor_address_and_register_width(opcode, words):
+    row = instruction(0, opcode, "desc[UR6][R46.64+0x28], R2")
+    decoded = effect(row)
+    assert decoded.kind == "store"
+    assert decoded.reads == ("R46", "R47", "UR6", *(f"R{i + 2}" for i in range(words)))
+    assert decoded.writes == ()
+
+
+@pytest.mark.parametrize(
+    "opcode,predicate",
+    [
+        ("LDG.E.U8", ""),
+        ("LDG.E.S8", ""),
+        ("LDG.E.U16", ""),
+        ("LDG.E.S16", ""),
+        ("LDG.E.256", ""),
+        ("LDG.E.64.STRONG.CTA", ""),
+        ("LDG.E.CONSTANT.64", ""),
+        ("LDG.E.64.CONSTANT.STRONG.SM", ""),
+        ("LDG.E.64.STRONG.SM", "@P0"),
+        ("STG.E.64.CONSTANT", ""),
+        ("STG.E.U16", ""),
+        ("STG.E.STRONG.GPU", "@P0"),
+    ],
+)
+def test_unknown_narrow_or_predicated_global_memory_form_fails(opcode, predicate):
+    args = "[R46.64], R2" if opcode.startswith("STG") else "R2, [R46.64]"
+    with pytest.raises(ValueError, match="unsupported instruction form|predicated write"):
+        effect(instruction(0, opcode, args, predicate))
+
+
+@pytest.mark.parametrize("arch", ["sm_89", "sm_121"])
+def test_qualified_memory_suffixes_are_reported_without_changing_values(arch):
+    fixture = terminal_rows(arch)
+    rows = fixture[0]
+    load = next(i for i, row in enumerate(rows) if row.op == "LDG.E.64")
+    write = next(i for i, row in enumerate(rows) if row.op == "STG.E")
+    rows[load] = replace(rows[load], op="LDG.E.64.STRONG.SM")
+    rows[write] = replace(rows[write], op="STG.E.STRONG.GPU")
+    report = terminal(fixture, arch)
+    assert "LDG.E.64.STRONG.SM" in {row[2] for row in report["input_loads"]}
+    assert all("STG.E.STRONG.GPU" in {row[2] for row in path} for path in report["stores_by_tag"])
+
+
+@pytest.mark.parametrize(
+    "before,after,message",
+    [
+        ("LDG.E.64", "LDG.E.CONSTANT", "independent same-record"),
+        ("LDG.E.64", "LDG.E.128.STRONG.SM", "outside the record"),
+        ("STG.E.64", "STG.E.SYS", "stored offsets or values"),
+        ("STG.E.64", "STG.E.128", "overlapping output stores"),
+    ],
+)
+def test_wrong_vector_width_cannot_pass_value_proof(before, after, message):
+    fixture = terminal_rows("sm_121")
+    rows = fixture[0]
+    i = next(i for i, row in enumerate(rows) if row.op == before)
+    rows[i] = replace(rows[i], op=after)
+    with pytest.raises(ValueError, match=message):
+        terminal(fixture, "sm_121")
+
+
+def body_with_backward_epilogue(arch):
+    rows, start, back, split = terminal_rows(arch, call=arch == "sm_89")
+    branch = split // 16
+    upper = branch_target(rows[branch]) // 16
+    epilogue = upper * 16
+    arm = rows[upper : upper + 3]
+    rearranged = rows[:upper] + rows[upper + 3 :] + arm
+    upper_pc = (len(rearranged) - len(arm)) * 16
+    rearranged[branch] = replace(rows[branch], args=f"{upper_pc:#x}")
+    rearranged[upper - 1] = replace(rows[upper - 1], args=f"{epilogue:#x}")
+    rearranged.append(instruction(len(rearranged) * 16, "BRA", f"{epilogue:#x}"))
+    return (
+        [replace(row, pc=i * 16) for i, row in enumerate(rearranged)],
+        start,
+        back.pc,
+        upper_pc,
+        epilogue,
+    )
+
+
+@pytest.mark.parametrize("arch", ["sm_89", "sm_121"])
+def test_whole_function_accepts_proved_backward_epilogue(arch):
+    rows, start, back, _, epilogue = body_with_backward_epilogue(arch)
+    result = inspect_fixture(rows, arch)
+    assert result["errors"] == []
+    assert result["checks"]["loop"] == result["checks"]["terminal"] == "passed"
+    assert result["native_loop"][0][0] == f"{start:04x}"
+    assert result["native_loop"][-1][0] == f"{back:04x}"
+    assert result["terminal"]["post_marker_back_jumps"] == [(rows[-1].pc, epilogue)]
+
+
+@pytest.mark.parametrize("arch", ["sm_89", "sm_121"])
+@pytest.mark.parametrize(
+    "mutation", ["early", "conditional", "loop", "pre-loop", "cycle", "uncovered", "inside"]
+)
+def test_whole_function_rejects_unproved_backward_branch(arch, mutation):
+    rows, start, back, upper, epilogue = body_with_backward_epilogue(arch)
+    if mutation == "early":
+        rows[upper // 16 + 1] = instruction(upper + 16, "BRA", f"{epilogue:#x}")
+    elif mutation == "conditional":
+        rows[-1] = replace(rows[-1], pred="@P0")
+    elif mutation == "loop":
+        rows[-1] = replace(rows[-1], args=f"{start:#x}")
+    elif mutation == "pre-loop":
+        rows[-1] = replace(rows[-1], args="0x0")
+    elif mutation == "cycle":
+        rows[-1] = replace(rows[-1], args=f"{upper:#x}")
+    elif mutation == "uncovered":
+        rows.append(instruction(rows[-1].pc + 16, "BRA", f"{epilogue:#x}"))
+    elif mutation == "inside":
+        rows[back // 16 - 3] = instruction(back - 48, "BRA", f"{start:#x}")
+    result = inspect_fixture(rows, arch)
+    assert result["errors"]
+    assert result["checks"]["terminal"] != "passed"
+
+
+def test_malformed_ada_back_edge_does_not_look_unconditional_to_call_check():
+    rows = synthetic_body(call=True)
+    i = next(i for i, row in enumerate(rows) if row.op == "BRA")
+    rows[i] = replace(rows[i], args=f"P0, {rows[i].args}")
+    result = inspect_fixture(rows, "sm_89")
+    assert "unverified loop branch operands" in result["errors"]
+    assert result["checks"]["call"] != "passed"
+
+
+def test_loop_counter_cannot_discard_unmodeled_operands():
+    rows = synthetic_body()
+    i = next(i for i, row in enumerate(rows) if row.op == "IADD3")
+    rows[i] = replace(rows[i], args=f"{rows[i].args}, RZ")
+    result = inspect_fixture(rows, "sm_121")
+    assert "unverified loop counter and compare" in result["errors"]
+    assert result["checks"]["control"] != "passed"

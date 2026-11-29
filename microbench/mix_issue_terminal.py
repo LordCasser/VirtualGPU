@@ -2,6 +2,7 @@
 
 from microbench.mix_issue_points import FP_OPCODES
 from microbench.mix_issue_semantics import (
+    LOADS,
     Address,
     Fold,
     InputWord,
@@ -102,6 +103,8 @@ def walk_marker_path(rows, first, state, checksum, tag, starts):
     trace = []
     epilogue = []
     visited = set()
+    back_jumps = []
+    store_rows = []
     while pc in rows and pc not in visited:
         visited.add(pc)
         row = rows[pc]
@@ -126,6 +129,7 @@ def walk_marker_path(rows, first, state, checksum, tag, starts):
         elif kind == "join" and len(markers) == 2 and join is None:
             join = (decoded.reads[0], pc)
         elif kind == "store" and len(markers) == 2:
+            store_rows.append(row.report())
             address = address_value(state, decoded)
             inputs = decoded.reads[3 if decoded.operand.startswith("desc[") else 2 :]
             if not address or address.root != "output" or address.index != checksum.salt.index:
@@ -135,9 +139,16 @@ def walk_marker_path(rows, first, state, checksum, tag, starts):
                 if field in stores:
                     raise ValueError("overlapping output stores")
                 stores[field] = state.read(reg)
-        elif kind == "branch" and not decoded.reads and literal(decoded.operand) > pc:
+        elif (
+            kind == "branch"
+            and not decoded.reads
+            and (target := literal(decoded.operand)) in rows
+            and (target > pc or len(markers) == 2)
+        ):
             (trace if len(markers) < 2 else epilogue).append(row.op)
-            pc = literal(decoded.operand)
+            if target < pc:
+                back_jumps.append((pc, target))
+            pc = target
             continue
         elif kind == "exit" and len(markers) == 2:
             break
@@ -165,7 +176,14 @@ def walk_marker_path(rows, first, state, checksum, tag, starts):
         or stores != expected
     ):
         raise ValueError("stored offsets or values do not match the registered sample")
-    return {"markers": markers, "ops": trace, "epilogue": epilogue, "join": join}
+    return {
+        "markers": markers,
+        "ops": trace,
+        "epilogue": epilogue,
+        "join": join,
+        "back_jumps": back_jumps,
+        "stores": store_rows,
+    }
 
 
 def chain_order(state, currents, chains, opcodes):
@@ -195,7 +213,8 @@ def chain_order(state, currents, chains, opcodes):
 
 
 def prove_terminal(rows, start, back, currents, written, parameters, chains, opcodes, counter):
-    state, starts, loaded = prove_entry([row for row in rows if row.pc < start], parameters)
+    entry = [row for row in rows if row.pc < start]
+    state, starts, loaded = prove_entry(entry, parameters)
     if state.read(counter) != ("trip_count",):
         raise ValueError("loop counter does not start from the trip-count parameter")
     ordered_chains, input_index = chain_order(state, currents, chains, opcodes)
@@ -279,6 +298,9 @@ def prove_terminal(rows, start, back, currents, written, parameters, chains, opc
     return {
         "fold": fold,
         "rotations": rotations,
+        "input_loads": [row.report() for row in entry if row.op in LOADS],
+        "stores_by_tag": [path["stores"] for path in paths_by_tag],
+        "post_marker_back_jumps": sorted({jump for path in paths for jump in path["back_jumps"]}),
         "native_prefix": prefix,
         "comparison": "unsigned fold < threshold",
         "branch": "split",

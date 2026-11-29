@@ -19,16 +19,41 @@ CONVERGENCE = {"BSSY", "BSYNC", "BSSY.RECONVERGENT", "BSYNC.RECONVERGENT"}
 COPY = {"MOV", "UMOV", "LDC", "ULDC", "LDCU"}
 PAIR_COPY = {"LDC.64", "ULDC.64", "LDCU.64"}
 WIDE = {"IMAD.WIDE.U32", "IMAD.WIDE.S32", "UIMAD.WIDE.U32"}
-LOADS = {"LDG.E": 1, "LDG.E.64": 2, "LDG.E.128": 4}
-STORES = {"STG.E": 1, "STG.E.64": 2, "STG.E.128": 4}
-# These are candidate lowerings of the pinned PTX shf.l.wrap.b32 by five.
-# The suffix semantics are not independently established by public SASS docs.
-# The proof relies on correct PTX lowering and checks each use in the fold.
+# Exact opcode and number of 32-bit words. Cache/scope does not alter
+# the effective address or the value registers for these forms.
+LOADS = {
+    "LDG.E": 1,
+    "LDG.E.CONSTANT": 1,
+    "LDG.E.STRONG.SM": 1,
+    "LDG.E.STRONG.GPU": 1,
+    "LDG.E.STRONG.SYS": 1,
+    "LDG.E.SYS": 1,
+    "LDG.E.64": 2,
+    "LDG.E.64.CONSTANT": 2,
+    "LDG.E.64.STRONG.SM": 2,
+    "LDG.E.64.STRONG.GPU": 2,
+    "LDG.E.64.STRONG.SYS": 2,
+    "LDG.E.128": 4,
+    "LDG.E.128.CONSTANT": 4,
+    "LDG.E.128.STRONG.SM": 4,
+    "LDG.E.128.STRONG.GPU": 4,
+    "LDG.E.128.STRONG.SYS": 4,
+}
+STORES = {
+    "STG.E": 1,
+    "STG.E.SYS": 1,
+    "STG.E.STRONG.GPU": 1,
+    "STG.E.EF": 1,
+    "STG.E.64": 2,
+    "STG.E.128": 4,
+}
+# For x:x, the high word of a left shift by 5 and the low word of
+# a right shift by 27 both yield (x << 5) | (x >> 27) in 32 bits.
+# Neither SASS spelling has been confirmed in this study's output.
+# Bind each candidate to the pinned PTX and rely on correct lowering.
 ROTATE = {
-    "SHF.L.W.U32": "0x5",
     "SHF.L.W.U32.HI": "0x5",
     "SHF.R.W.U32": "0x1b",
-    "SHF.R.W.U32.HI": "0x1b",
 }
 
 
