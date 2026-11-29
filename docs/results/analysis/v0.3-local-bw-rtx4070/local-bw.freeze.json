@@ -1,0 +1,260 @@
+{
+ "mode": "local-bw",
+ "pilot_min_ns": 1250000,
+ "capture_min_ns": 1000000,
+ "schedule_sha256": "bd2f4f9c71a5855ae34be2ce92752b9ef309b37df52df845c90fca84eefb6672",
+ "points": [
+  {
+   "point": {
+    "field": "points",
+    "op": "load",
+    "width_bytes": 4,
+    "tier": "l1",
+    "num_warps": 1,
+    "frame_bytes_per_thread": 128
+   },
+   "steps": 22642,
+   "pilot_min_ns": 1298400.044441
+  },
+  {
+   "point": {
+    "field": "points",
+    "op": "load",
+    "width_bytes": 4,
+    "tier": "l1",
+    "num_warps": 2,
+    "frame_bytes_per_thread": 128
+   },
+   "steps": 22606,
+   "pilot_min_ns": 1297407.984734
+  },
+  {
+   "point": {
+    "field": "points",
+    "op": "load",
+    "width_bytes": 4,
+    "tier": "l1",
+    "num_warps": 4,
+    "frame_bytes_per_thread": 128
+   },
+   "steps": 19119,
+   "pilot_min_ns": 1295359.969139
+  },
+  {
+   "point": {
+    "field": "points",
+    "op": "load",
+    "width_bytes": 4,
+    "tier": "l1",
+    "num_warps": 8,
+    "frame_bytes_per_thread": 128
+   },
+   "steps": 13853,
+   "pilot_min_ns": 1297119.97509
+  },
+  {
+   "point": {
+    "field": "points",
+    "op": "load",
+    "width_bytes": 4,
+    "tier": "l1",
+    "num_warps": 16,
+    "frame_bytes_per_thread": 64
+   },
+   "steps": 11072,
+   "pilot_min_ns": 1294335.961342
+  },
+  {
+   "point": {
+    "field": "points",
+    "op": "load",
+    "width_bytes": 4,
+    "tier": "l1",
+    "num_warps": 32,
+    "frame_bytes_per_thread": 32
+   },
+   "steps": 5486,
+   "pilot_min_ns": 1270784.020424
+  },
+  {
+   "point": {
+    "field": "points",
+    "op": "store",
+    "width_bytes": 4,
+    "tier": "l1",
+    "num_warps": 1,
+    "frame_bytes_per_thread": 128
+   },
+   "steps": 19720,
+   "pilot_min_ns": 1298367.977142
+  },
+  {
+   "point": {
+    "field": "points",
+    "op": "store",
+    "width_bytes": 4,
+    "tier": "l1",
+    "num_warps": 2,
+    "frame_bytes_per_thread": 128
+   },
+   "steps": 10400,
+   "pilot_min_ns": 1254400.014877
+  },
+  {
+   "point": {
+    "field": "points",
+    "op": "store",
+    "width_bytes": 4,
+    "tier": "l1",
+    "num_warps": 4,
+    "frame_bytes_per_thread": 128
+   },
+   "steps": 6311,
+   "pilot_min_ns": 1272480.010986
+  },
+  {
+   "point": {
+    "field": "points",
+    "op": "store",
+    "width_bytes": 4,
+    "tier": "l1",
+    "num_warps": 8,
+    "frame_bytes_per_thread": 128
+   },
+   "steps": 3090,
+   "pilot_min_ns": 1286144.018173
+  },
+  {
+   "point": {
+    "field": "points",
+    "op": "store",
+    "width_bytes": 4,
+    "tier": "l1",
+    "num_warps": 16,
+    "frame_bytes_per_thread": 64
+   },
+   "steps": 1640,
+   "pilot_min_ns": 1297312.021255
+  },
+  {
+   "point": {
+    "field": "points",
+    "op": "store",
+    "width_bytes": 4,
+    "tier": "l1",
+    "num_warps": 32,
+    "frame_bytes_per_thread": 32
+   },
+   "steps": 1024,
+   "pilot_min_ns": 1605631.947517
+  },
+  {
+   "point": {
+    "field": "points",
+    "op": "load",
+    "width_bytes": 16,
+    "tier": "l1",
+    "num_warps": 1,
+    "frame_bytes_per_thread": 128
+   },
+   "steps": 17023,
+   "pilot_min_ns": 1300287.96196
+  },
+  {
+   "point": {
+    "field": "points",
+    "op": "load",
+    "width_bytes": 16,
+    "tier": "l1",
+    "num_warps": 2,
+    "frame_bytes_per_thread": 128
+   },
+   "steps": 16896,
+   "pilot_min_ns": 1299456.000328
+  },
+  {
+   "point": {
+    "field": "points",
+    "op": "load",
+    "width_bytes": 16,
+    "tier": "l1",
+    "num_warps": 4,
+    "frame_bytes_per_thread": 128
+   },
+   "steps": 15630,
+   "pilot_min_ns": 1274880.051613
+  },
+  {
+   "point": {
+    "field": "points",
+    "op": "load",
+    "width_bytes": 16,
+    "tier": "l1",
+    "num_warps": 8,
+    "frame_bytes_per_thread": 128
+   },
+   "steps": 11407,
+   "pilot_min_ns": 1294335.961342
+  },
+  {
+   "point": {
+    "field": "points",
+    "op": "load",
+    "width_bytes": 4,
+    "tier": "l1",
+    "num_warps": 8,
+    "frame_bytes_per_thread": 32
+   },
+   "steps": 17065,
+   "pilot_min_ns": 1300480.008125
+  },
+  {
+   "point": {
+    "field": "points",
+    "op": "load",
+    "width_bytes": 4,
+    "tier": "l1",
+    "num_warps": 8,
+    "frame_bytes_per_thread": 64
+   },
+   "steps": 17052,
+   "pilot_min_ns": 1300480.008125
+  },
+  {
+   "point": {
+    "field": "points",
+    "op": "load",
+    "width_bytes": 4,
+    "tier": "l2",
+    "num_warps": 16,
+    "frame_bytes_per_thread": 1024
+   },
+   "steps": 4282,
+   "pilot_min_ns": 2043904.066086
+  },
+  {
+   "point": {
+    "field": "points",
+    "op": "load",
+    "width_bytes": 4,
+    "tier": "l2",
+    "num_warps": 8,
+    "frame_bytes_per_thread": 2048
+   },
+   "steps": 9114,
+   "pilot_min_ns": 2042880.058289
+  },
+  {
+   "point": {
+    "field": "points",
+    "op": "load",
+    "width_bytes": 4,
+    "tier": "l2",
+    "num_warps": 4,
+    "frame_bytes_per_thread": 4096
+   },
+   "steps": 9277,
+   "pilot_min_ns": 2023423.910141
+  }
+ ]
+}

@@ -1,0 +1,334 @@
+{
+ "status": "judged",
+ "rules_1_2_per_process": [
+  {
+   "iqr": {
+    "failing": 1,
+    "allowed": 1,
+    "share": 0.047619047619047616,
+    "limit": 0.05,
+    "ratio": 0.1
+   },
+   "spike": {
+    "failing": 0,
+    "allowed": 3,
+    "share": 0.0,
+    "limit": 0.15,
+    "ratio": 1.5
+   }
+  },
+  {
+   "iqr": {
+    "failing": 1,
+    "allowed": 1,
+    "share": 0.047619047619047616,
+    "limit": 0.05,
+    "ratio": 0.1
+   },
+   "spike": {
+    "failing": 0,
+    "allowed": 3,
+    "share": 0.0,
+    "limit": 0.15,
+    "ratio": 1.5
+   }
+  },
+  {
+   "iqr": {
+    "failing": 1,
+    "allowed": 1,
+    "share": 0.047619047619047616,
+    "limit": 0.05,
+    "ratio": 0.1
+   },
+   "spike": {
+    "failing": 0,
+    "allowed": 3,
+    "share": 0.0,
+    "limit": 0.15,
+    "ratio": 1.5
+   }
+  }
+ ],
+ "rule_3": {
+  "status": "passed",
+  "runs": 3,
+  "points": 21,
+  "failing": 0,
+  "allowed": 1,
+  "share": 0.0,
+  "limit": 0.05,
+  "range": 0.1
+ },
+ "curves": {
+  "load4": {
+   "value_gbps_per_sm": 158.84213800318568,
+   "saturated": true,
+   "by_warps": {
+    "1": 19.83744051867171,
+    "2": 39.648562949501034,
+    "4": 67.1447049513308,
+    "8": 97.40503526763787,
+    "16": 156.4990145591539,
+    "32": 158.84213800318568
+   }
+  },
+  "store4": {
+   "reading": "not resolved: a point fails a rule"
+  },
+  "load16": {
+   "value_gbps_per_sm": 311.9202375191207,
+   "saturated": false,
+   "by_warps": {
+    "1": 59.76870712549966,
+    "2": 118.7583147188993,
+    "4": 220.05085088870473,
+    "8": 311.9202375191207
+   }
+  }
+ },
+ "frame_independence": "not clean",
+ "tiers": {
+  "l2_value_gbps_per_sm": 37.45684333298404,
+  "separate": true
+ },
+ "one_rate_for_loads_and_stores": "not resolved",
+ "points": {
+  "load/4/l1/1/128": {
+   "value_gbps_per_sm": 19.83744051867171,
+   "allocation_spans": [
+    0.11651440915234593,
+    0.11827007943512798,
+    0.1173971809229581
+   ],
+   "fails_a_rule": false,
+   "allocation": "dependent",
+   "pooled_half_span": 0.05913667590131327
+  },
+  "load/4/l1/2/128": {
+   "value_gbps_per_sm": 39.648562949501034,
+   "allocation_spans": [
+    0.11660786012036227,
+    0.11837455830388692,
+    0.11749116607773852
+   ],
+   "fails_a_rule": false,
+   "allocation": "dependent",
+   "pooled_half_span": 0.05918727915194346
+  },
+  "load/4/l1/4/128": {
+   "value_gbps_per_sm": 67.1447049513308,
+   "allocation_spans": [
+    0.11673345308829626,
+    0.1168214833388595,
+    0.1176081332209573
+   ],
+   "fails_a_rule": false,
+   "allocation": "dependent",
+   "pooled_half_span": 0.05924129099776192
+  },
+  "load/4/l1/8/128": {
+   "value_gbps_per_sm": 97.40503526763787,
+   "allocation_spans": [
+    0.11628100088573959,
+    0.1212632860938884,
+    0.11893821966341896
+   ],
+   "fails_a_rule": false,
+   "allocation": "dependent",
+   "pooled_half_span": 0.060659322409211694
+  },
+  "load/4/l1/16/64": {
+   "value_gbps_per_sm": 156.4990145591539,
+   "allocation_spans": [
+    0.11577746235840917,
+    0.12021370281423026,
+    0.12015804832218663
+   ],
+   "fails_a_rule": false,
+   "allocation": "dependent",
+   "pooled_half_span": 0.060524260097442314
+  },
+  "load/4/l1/32/32": {
+   "value_gbps_per_sm": 158.84213800318568,
+   "allocation_spans": [
+    0.11578054298642534,
+    0.007233273056057866,
+    0.005425108078324998
+   ],
+   "fails_a_rule": false,
+   "allocation": "independent",
+   "pooled_half_span": 0.059659733212751524
+  },
+  "store/4/l1/1/128": {
+   "value_gbps_per_sm": 16.060675557913367,
+   "allocation_spans": [
+    0.09887135488483734,
+    0.036802286981007286,
+    0.0392156862745098
+   ],
+   "fails_a_rule": true,
+   "allocation": "independent",
+   "pooled_half_span": 0.04943567744241867
+  },
+  "store/4/l1/2/128": {
+   "value_gbps_per_sm": 18.68308933111145,
+   "allocation_spans": [
+    0.02758176523297491,
+    0.020555214209908954,
+    0.022542745306753726
+   ],
+   "fails_a_rule": false,
+   "allocation": "independent",
+   "pooled_half_span": 0.013866207462923072
+  },
+  "store/4/l1/4/128": {
+   "value_gbps_per_sm": 22.33718748120375,
+   "allocation_spans": [
+    0.007958439261633692,
+    0.006796995883068001,
+    0.007073386383731211
+   ],
+   "fails_a_rule": false,
+   "allocation": "independent",
+   "pooled_half_span": 0.003978779840848806
+  },
+  "store/4/l1/8/128": {
+   "value_gbps_per_sm": 21.7712636271583,
+   "allocation_spans": [
+    0.004405286343612335,
+    0.00881057268722467,
+    0.005281776105853953
+   ],
+   "fails_a_rule": false,
+   "allocation": "independent",
+   "pooled_half_span": 0.004405286343612335
+  },
+  "store/4/l1/16/64": {
+   "value_gbps_per_sm": 22.818714128355264,
+   "allocation_spans": [
+    0.00783396349590621,
+    0.007832898172323759,
+    0.00781937242072119
+   ],
+   "fails_a_rule": false,
+   "allocation": "independent",
+   "pooled_half_span": 0.0047784535186794095
+  },
+  "store/4/l1/32/32": {
+   "value_gbps_per_sm": 23.03432025596557,
+   "allocation_spans": [
+    0.006329113924050633,
+    0.004219409282700422,
+    0.03254476825842697
+   ],
+   "fails_a_rule": true,
+   "allocation": "independent",
+   "pooled_half_span": 0.01720543493683991
+  },
+  "load/16/l1/1/128": {
+   "value_gbps_per_sm": 59.76870712549966,
+   "allocation_spans": [
+    0.005377523682924673,
+    0.0036215975823778407,
+    0.0052677783016404954
+   ],
+   "fails_a_rule": false,
+   "allocation": "independent",
+   "pooled_half_span": 0.002771070877425469
+  },
+  "load/16/l1/2/128": {
+   "value_gbps_per_sm": 118.7583147188993,
+   "allocation_spans": [
+    0.005876537281300005,
+    0.003514852373025138,
+    0.005272407280418696
+   ],
+   "fails_a_rule": false,
+   "allocation": "independent",
+   "pooled_half_span": 0.0030755709135775727
+  },
+  "load/16/l1/4/128": {
+   "value_gbps_per_sm": 220.05085088870473,
+   "allocation_spans": [
+    0.007042253521126761,
+    0.003521212725572263,
+    0.004566547232614517
+   ],
+   "fails_a_rule": false,
+   "allocation": "independent",
+   "pooled_half_span": 0.0035211267605633804
+  },
+  "load/16/l1/8/128": {
+   "value_gbps_per_sm": 311.9202375191207,
+   "allocation_spans": [
+    0.006944445024075607,
+    0.004273421163312987,
+    0.003418803704160299
+   ],
+   "fails_a_rule": false,
+   "allocation": "independent",
+   "pooled_half_span": 0.0034722225120378033
+  },
+  "load/4/l1/8/32": {
+   "value_gbps_per_sm": 119.6051029441717,
+   "allocation_spans": [
+    0.012280702806392443,
+    0.009786185048843979,
+    0.0036458336456477564
+   ],
+   "fails_a_rule": false,
+   "allocation": "independent",
+   "pooled_half_span": 0.006140351403196222
+  },
+  "load/4/l1/8/64": {
+   "value_gbps_per_sm": 118.76978129114906,
+   "allocation_spans": [
+    0.009819303530627708,
+    0.0069762377861549785,
+    0.01016304347826087
+   ],
+   "fails_a_rule": false,
+   "allocation": "independent",
+   "pooled_half_span": 0.005657666127189602
+  },
+  "load/4/l2/16/1024": {
+   "value_gbps_per_sm": 37.45684333298404,
+   "allocation_spans": [
+    0.009972730959699503,
+    0.009852217275386203,
+    0.008188052267066972
+   ],
+   "fails_a_rule": false,
+   "allocation": "independent",
+   "pooled_half_span": 0.005740841990158557
+  },
+  "load/4/l2/8/2048": {
+   "value_gbps_per_sm": 36.150714745374216,
+   "allocation_spans": [
+    0.007433150473860303,
+    0.007451613341405907,
+    0.0034705007436787306
+   ],
+   "fails_a_rule": false,
+   "allocation": "independent",
+   "pooled_half_span": 0.003966310772496305
+  },
+  "load/4/l2/4/4096": {
+   "value_gbps_per_sm": 18.63876731783864,
+   "allocation_spans": [
+    0.00903624262675712,
+    0.007541576326043329,
+    0.007534069492804002
+   ],
+   "fails_a_rule": false,
+   "allocation": "independent",
+   "pooled_half_span": 0.005025174701633212
+  }
+ },
+ "estimates": {
+  "local_mem_l1_hit_bw_per_sm_gbps": 150.0,
+  "local_mem_l1_miss_bw_per_sm_gbps": 40.0,
+  "smem_bw_per_sm_gbps": 360.335
+ }
+}

@@ -1,0 +1,2494 @@
+{
+ "samples": 3,
+ "sm_count": 46,
+ "points": [
+  {
+   "barriers_per_step": 0,
+   "work_per_step": 0,
+   "num_warps": 4,
+   "grid": 1,
+   "sizing_trials": [
+    {
+     "steps": 4096,
+     "launch_ns_samples": [
+      51199.998707,
+      50175.99836,
+      51135.998219
+     ]
+    },
+    {
+     "steps": 106123,
+     "launch_ns_samples": [
+      1243136.048317,
+      1211392.045021,
+      1211392.045021
+     ]
+    },
+    {
+     "steps": 113886,
+     "launch_ns_samples": [
+      1299456.000328,
+      1299360.03685,
+      1299391.98494
+     ]
+    }
+   ],
+   "steps": 113886,
+   "launch_ns_samples": [
+    1299456.000328,
+    1299360.03685,
+    1299391.98494
+   ],
+   "ns_per_step_samples": [
+    11.4101,
+    11.4093,
+    11.4096
+   ]
+  },
+  {
+   "barriers_per_step": 0,
+   "work_per_step": 0,
+   "num_warps": 4,
+   "grid": 46,
+   "sizing_trials": [
+    {
+     "steps": 4096,
+     "launch_ns_samples": [
+      50175.99836,
+      58368.001133,
+      50879.999995
+     ]
+    },
+    {
+     "steps": 106123,
+     "launch_ns_samples": [
+      1214463.949203,
+      1213439.941406,
+      1213439.941406
+     ]
+    },
+    {
+     "steps": 113694,
+     "launch_ns_samples": [
+      1300160.050392,
+      1299456.000328,
+      1299456.000328
+     ]
+    }
+   ],
+   "steps": 113694,
+   "launch_ns_samples": [
+    1300160.050392,
+    1299456.000328,
+    1299456.000328
+   ],
+   "ns_per_step_samples": [
+    11.4356,
+    11.4294,
+    11.4294
+   ]
+  },
+  {
+   "barriers_per_step": 0,
+   "work_per_step": 0,
+   "num_warps": 8,
+   "grid": 1,
+   "sizing_trials": [
+    {
+     "steps": 4096,
+     "launch_ns_samples": [
+      53247.9994,
+      53247.9994,
+      54207.999259
+     ]
+    },
+    {
+     "steps": 100001,
+     "launch_ns_samples": [
+      1227776.050568,
+      1260543.942451,
+      1220512.032509
+     ]
+    },
+    {
+     "steps": 106514,
+     "launch_ns_samples": [
+      1298431.992531,
+      1298431.992531,
+      1299232.006073
+     ]
+    }
+   ],
+   "steps": 106514,
+   "launch_ns_samples": [
+    1298431.992531,
+    1298431.992531,
+    1299232.006073
+   ],
+   "ns_per_step_samples": [
+    12.1902,
+    12.1902,
+    12.1978
+   ]
+  },
+  {
+   "barriers_per_step": 0,
+   "work_per_step": 0,
+   "num_warps": 8,
+   "grid": 46,
+   "sizing_trials": [
+    {
+     "steps": 4096,
+     "launch_ns_samples": [
+      54239.999503,
+      54143.998772,
+      53247.9994
+     ]
+    },
+    {
+     "steps": 100001,
+     "launch_ns_samples": [
+      1223680.019379,
+      1223680.019379,
+      1222656.011581
+     ]
+    },
+    {
+     "steps": 106327,
+     "launch_ns_samples": [
+      1300191.998482,
+      1299456.000328,
+      1306624.054909
+     ]
+    }
+   ],
+   "steps": 106327,
+   "launch_ns_samples": [
+    1300191.998482,
+    1299456.000328,
+    1306624.054909
+   ],
+   "ns_per_step_samples": [
+    12.2282,
+    12.2213,
+    12.2887
+   ]
+  },
+  {
+   "barriers_per_step": 0,
+   "work_per_step": 64,
+   "num_warps": 4,
+   "grid": 1,
+   "sizing_trials": [
+    {
+     "steps": 4096,
+     "launch_ns_samples": [
+      128000.00608,
+      126975.998282,
+      128000.00608
+     ]
+    },
+    {
+     "steps": 41936,
+     "launch_ns_samples": [
+      1270784.020424,
+      1270624.041557,
+      1269760.012627
+     ]
+    }
+   ],
+   "steps": 41936,
+   "launch_ns_samples": [
+    1270784.020424,
+    1270624.041557,
+    1269760.012627
+   ],
+   "ns_per_step_samples": [
+    30.3029,
+    30.2991,
+    30.2785
+   ]
+  },
+  {
+   "barriers_per_step": 0,
+   "work_per_step": 64,
+   "num_warps": 4,
+   "grid": 46,
+   "sizing_trials": [
+    {
+     "steps": 4096,
+     "launch_ns_samples": [
+      133120.000362,
+      133120.000362,
+      133120.000362
+     ]
+    },
+    {
+     "steps": 40000,
+     "launch_ns_samples": [
+      1259520.053864,
+      1265663.981438,
+      1255424.022675
+     ]
+    }
+   ],
+   "steps": 40000,
+   "launch_ns_samples": [
+    1259520.053864,
+    1265663.981438,
+    1255424.022675
+   ],
+   "ns_per_step_samples": [
+    31.488,
+    31.6416,
+    31.3856
+   ]
+  },
+  {
+   "barriers_per_step": 0,
+   "work_per_step": 64,
+   "num_warps": 8,
+   "grid": 1,
+   "sizing_trials": [
+    {
+     "steps": 4096,
+     "launch_ns_samples": [
+      222207.993269,
+      222207.993269,
+      222207.993269
+     ]
+    },
+    {
+     "steps": 23964,
+     "launch_ns_samples": [
+      1301408.052444,
+      1329151.988029,
+      1282047.986984
+     ]
+    }
+   ],
+   "steps": 23964,
+   "launch_ns_samples": [
+    1301408.052444,
+    1329151.988029,
+    1282047.986984
+   ],
+   "ns_per_step_samples": [
+    54.3068,
+    55.4645,
+    53.4989
+   ]
+  },
+  {
+   "barriers_per_step": 0,
+   "work_per_step": 64,
+   "num_warps": 8,
+   "grid": 46,
+   "sizing_trials": [
+    {
+     "steps": 4096,
+     "launch_ns_samples": [
+      231424.003839,
+      231424.003839,
+      230399.996042
+     ]
+    },
+    {
+     "steps": 23112,
+     "launch_ns_samples": [
+      1284096.002579,
+      1277951.955795,
+      1273856.043816
+     ]
+    }
+   ],
+   "steps": 23112,
+   "launch_ns_samples": [
+    1284096.002579,
+    1277951.955795,
+    1273856.043816
+   ],
+   "ns_per_step_samples": [
+    55.5597,
+    55.2939,
+    55.1167
+   ]
+  },
+  {
+   "barriers_per_step": 0,
+   "work_per_step": 512,
+   "num_warps": 4,
+   "grid": 1,
+   "sizing_trials": [
+    {
+     "steps": 4096,
+     "launch_ns_samples": [
+      888831.973076,
+      889855.980873,
+      888831.973076
+     ]
+    },
+    {
+     "steps": 5991,
+     "launch_ns_samples": [
+      1298431.992531,
+      1299263.954163,
+      1298431.992531
+     ]
+    }
+   ],
+   "steps": 5991,
+   "launch_ns_samples": [
+    1298431.992531,
+    1299263.954163,
+    1298431.992531
+   ],
+   "ns_per_step_samples": [
+    216.7304,
+    216.8693,
+    216.7304
+   ]
+  },
+  {
+   "barriers_per_step": 0,
+   "work_per_step": 512,
+   "num_warps": 4,
+   "grid": 46,
+   "sizing_trials": [
+    {
+     "steps": 4096,
+     "launch_ns_samples": [
+      922623.991966,
+      919552.028179,
+      917504.012585
+     ]
+    },
+    {
+     "steps": 5804,
+     "launch_ns_samples": [
+      1291264.057159,
+      1287168.02597,
+      1285120.010376
+     ]
+    }
+   ],
+   "steps": 5804,
+   "launch_ns_samples": [
+    1291264.057159,
+    1287168.02597,
+    1285120.010376
+   ],
+   "ns_per_step_samples": [
+    222.4783,
+    221.7726,
+    221.4197
+   ]
+  },
+  {
+   "barriers_per_step": 0,
+   "work_per_step": 512,
+   "num_warps": 8,
+   "grid": 1,
+   "sizing_trials": [
+    {
+     "steps": 4096,
+     "launch_ns_samples": [
+      1702911.973,
+      1722368.001938,
+      1711104.035378
+     ]
+    }
+   ],
+   "steps": 4096,
+   "launch_ns_samples": [
+    1702911.973,
+    1722368.001938,
+    1711104.035378
+   ],
+   "ns_per_step_samples": [
+    415.75,
+    420.5,
+    417.75
+   ]
+  },
+  {
+   "barriers_per_step": 0,
+   "work_per_step": 512,
+   "num_warps": 8,
+   "grid": 46,
+   "sizing_trials": [
+    {
+     "steps": 4096,
+     "launch_ns_samples": [
+      1770496.01078,
+      1763327.9562,
+      1756160.020828
+     ]
+    }
+   ],
+   "steps": 4096,
+   "launch_ns_samples": [
+    1770496.01078,
+    1763327.9562,
+    1756160.020828
+   ],
+   "ns_per_step_samples": [
+    432.25,
+    430.5,
+    428.75
+   ]
+  },
+  {
+   "barriers_per_step": 1,
+   "work_per_step": 0,
+   "num_warps": 4,
+   "grid": 1,
+   "sizing_trials": [
+    {
+     "steps": 4096,
+     "launch_ns_samples": [
+      73375.999928,
+      72704.002261,
+      72704.002261
+     ]
+    },
+    {
+     "steps": 73240,
+     "launch_ns_samples": [
+      1239040.017128,
+      1239040.017128,
+      1239040.017128
+     ]
+    },
+    {
+     "steps": 76844,
+     "launch_ns_samples": [
+      1346560.001373,
+      1299456.000328,
+      1299456.000328
+     ]
+    }
+   ],
+   "steps": 76844,
+   "launch_ns_samples": [
+    1346560.001373,
+    1299456.000328,
+    1299456.000328
+   ],
+   "ns_per_step_samples": [
+    17.5233,
+    16.9103,
+    16.9103
+   ]
+  },
+  {
+   "barriers_per_step": 1,
+   "work_per_step": 0,
+   "num_warps": 4,
+   "grid": 46,
+   "sizing_trials": [
+    {
+     "steps": 4096,
+     "launch_ns_samples": [
+      73568.00139,
+      73472.000659,
+      72704.002261
+     ]
+    },
+    {
+     "steps": 73240,
+     "launch_ns_samples": [
+      1239040.017128,
+      1239040.017128,
+      1239007.949829
+     ]
+    },
+    {
+     "steps": 76846,
+     "launch_ns_samples": [
+      1300160.050392,
+      1308671.951294,
+      1300223.946571
+     ]
+    }
+   ],
+   "steps": 76846,
+   "launch_ns_samples": [
+    1300160.050392,
+    1308671.951294,
+    1300223.946571
+   ],
+   "ns_per_step_samples": [
+    16.919,
+    17.0298,
+    16.9199
+   ]
+  },
+  {
+   "barriers_per_step": 1,
+   "work_per_step": 0,
+   "num_warps": 8,
+   "grid": 1,
+   "sizing_trials": [
+    {
+     "steps": 4096,
+     "launch_ns_samples": [
+      83967.998624,
+      78847.996891,
+      76800.003648
+     ]
+    },
+    {
+     "steps": 69334,
+     "launch_ns_samples": [
+      1244160.056114,
+      1284096.002579,
+      1245183.944702
+     ]
+    },
+    {
+     "steps": 72446,
+     "launch_ns_samples": [
+      1300480.008125,
+      1300320.029259,
+      1300480.008125
+     ]
+    }
+   ],
+   "steps": 72446,
+   "launch_ns_samples": [
+    1300480.008125,
+    1300320.029259,
+    1300480.008125
+   ],
+   "ns_per_step_samples": [
+    17.951,
+    17.9488,
+    17.951
+   ]
+  },
+  {
+   "barriers_per_step": 1,
+   "work_per_step": 0,
+   "num_warps": 8,
+   "grid": 46,
+   "sizing_trials": [
+    {
+     "steps": 4096,
+     "launch_ns_samples": [
+      77760.003507,
+      77823.996544,
+      76800.003648
+     ]
+    },
+    {
+     "steps": 69334,
+     "launch_ns_samples": [
+      1253376.00708,
+      1244160.056114,
+      1251327.991486
+     ]
+    },
+    {
+     "steps": 72446,
+     "launch_ns_samples": [
+      1300480.008125,
+      1300480.008125,
+      1300480.008125
+     ]
+    }
+   ],
+   "steps": 72446,
+   "launch_ns_samples": [
+    1300480.008125,
+    1300480.008125,
+    1300480.008125
+   ],
+   "ns_per_step_samples": [
+    17.951,
+    17.951,
+    17.951
+   ]
+  },
+  {
+   "barriers_per_step": 1,
+   "work_per_step": 64,
+   "num_warps": 4,
+   "grid": 1,
+   "sizing_trials": [
+    {
+     "steps": 4096,
+     "launch_ns_samples": [
+      144383.996725,
+      144383.996725,
+      144383.996725
+     ]
+    },
+    {
+     "steps": 36880,
+     "launch_ns_samples": [
+      1271808.028221,
+      1271808.028221,
+      1271808.028221
+     ]
+    }
+   ],
+   "steps": 36880,
+   "launch_ns_samples": [
+    1271808.028221,
+    1271808.028221,
+    1271808.028221
+   ],
+   "ns_per_step_samples": [
+    34.485,
+    34.485,
+    34.485
+   ]
+  },
+  {
+   "barriers_per_step": 1,
+   "work_per_step": 64,
+   "num_warps": 4,
+   "grid": 46,
+   "sizing_trials": [
+    {
+     "steps": 4096,
+     "launch_ns_samples": [
+      147456.005216,
+      147456.005216,
+      147456.005216
+     ]
+    },
+    {
+     "steps": 36112,
+     "launch_ns_samples": [
+      1265599.966049,
+      1287168.02597,
+      1262527.942657
+     ]
+    }
+   ],
+   "steps": 36112,
+   "launch_ns_samples": [
+    1265599.966049,
+    1287168.02597,
+    1262527.942657
+   ],
+   "ns_per_step_samples": [
+    35.0465,
+    35.6438,
+    34.9615
+   ]
+  },
+  {
+   "barriers_per_step": 1,
+   "work_per_step": 64,
+   "num_warps": 8,
+   "grid": 1,
+   "sizing_trials": [
+    {
+     "steps": 4096,
+     "launch_ns_samples": [
+      242431.998253,
+      241664.007306,
+      241664.007306
+     ]
+    },
+    {
+     "steps": 22034,
+     "launch_ns_samples": [
+      1286975.979805,
+      1309695.959091,
+      1287168.02597
+     ]
+    }
+   ],
+   "steps": 22034,
+   "launch_ns_samples": [
+    1286975.979805,
+    1309695.959091,
+    1287168.02597
+   ],
+   "ns_per_step_samples": [
+    58.4086,
+    59.4398,
+    58.4174
+   ]
+  },
+  {
+   "barriers_per_step": 1,
+   "work_per_step": 64,
+   "num_warps": 8,
+   "grid": 46,
+   "sizing_trials": [
+    {
+     "steps": 4096,
+     "launch_ns_samples": [
+      246784.001589,
+      246720.001101,
+      246784.001589
+     ]
+    },
+    {
+     "steps": 21583,
+     "launch_ns_samples": [
+      1282912.015915,
+      1279999.97139,
+      1278975.963593
+     ]
+    }
+   ],
+   "steps": 21583,
+   "launch_ns_samples": [
+    1282912.015915,
+    1279999.97139,
+    1278975.963593
+   ],
+   "ns_per_step_samples": [
+    59.4409,
+    59.3059,
+    59.2585
+   ]
+  },
+  {
+   "barriers_per_step": 1,
+   "work_per_step": 512,
+   "num_warps": 4,
+   "grid": 1,
+   "sizing_trials": [
+    {
+     "steps": 4096,
+     "launch_ns_samples": [
+      813055.992126,
+      813055.992126,
+      813055.992126
+     ]
+    },
+    {
+     "steps": 6550,
+     "launch_ns_samples": [
+      1297407.984734,
+      1297407.984734,
+      1298112.034798
+     ]
+    }
+   ],
+   "steps": 6550,
+   "launch_ns_samples": [
+    1297407.984734,
+    1297407.984734,
+    1298112.034798
+   ],
+   "ns_per_step_samples": [
+    198.0776,
+    198.0776,
+    198.185
+   ]
+  },
+  {
+   "barriers_per_step": 1,
+   "work_per_step": 512,
+   "num_warps": 4,
+   "grid": 46,
+   "sizing_trials": [
+    {
+     "steps": 4096,
+     "launch_ns_samples": [
+      834559.977055,
+      835583.984852,
+      835583.984852
+     ]
+    },
+    {
+     "steps": 6381,
+     "launch_ns_samples": [
+      1284096.002579,
+      1283071.994781,
+      1281023.979187
+     ]
+    }
+   ],
+   "steps": 6381,
+   "launch_ns_samples": [
+    1284096.002579,
+    1283071.994781,
+    1281023.979187
+   ],
+   "ns_per_step_samples": [
+    201.2374,
+    201.0769,
+    200.756
+   ]
+  },
+  {
+   "barriers_per_step": 1,
+   "work_per_step": 512,
+   "num_warps": 8,
+   "grid": 1,
+   "sizing_trials": [
+    {
+     "steps": 4096,
+     "launch_ns_samples": [
+      1698815.941811,
+      1691648.006439,
+      1691648.006439
+     ]
+    }
+   ],
+   "steps": 4096,
+   "launch_ns_samples": [
+    1698815.941811,
+    1691648.006439,
+    1691648.006439
+   ],
+   "ns_per_step_samples": [
+    414.75,
+    413.0,
+    413.0
+   ]
+  },
+  {
+   "barriers_per_step": 1,
+   "work_per_step": 512,
+   "num_warps": 8,
+   "grid": 46,
+   "sizing_trials": [
+    {
+     "steps": 4096,
+     "launch_ns_samples": [
+      1775616.049767,
+      1796095.967293,
+      1769472.002983
+     ]
+    }
+   ],
+   "steps": 4096,
+   "launch_ns_samples": [
+    1775616.049767,
+    1796095.967293,
+    1769472.002983
+   ],
+   "ns_per_step_samples": [
+    433.5,
+    438.5,
+    432.0
+   ]
+  },
+  {
+   "barriers_per_step": 2,
+   "work_per_step": 0,
+   "num_warps": 4,
+   "grid": 1,
+   "sizing_trials": [
+    {
+     "steps": 4096,
+     "launch_ns_samples": [
+      104160.003364,
+      104351.997375,
+      104287.996888
+     ]
+    },
+    {
+     "steps": 51122,
+     "launch_ns_samples": [
+      1259520.053864,
+      1259263.99231,
+      1260256.052017
+     ]
+    }
+   ],
+   "steps": 51122,
+   "launch_ns_samples": [
+    1259520.053864,
+    1259263.99231,
+    1260256.052017
+   ],
+   "ns_per_step_samples": [
+    24.6375,
+    24.6325,
+    24.6519
+   ]
+  },
+  {
+   "barriers_per_step": 2,
+   "work_per_step": 0,
+   "num_warps": 4,
+   "grid": 46,
+   "sizing_trials": [
+    {
+     "steps": 4096,
+     "launch_ns_samples": [
+      104287.996888,
+      104255.996644,
+      104447.998106
+     ]
+    },
+    {
+     "steps": 51075,
+     "launch_ns_samples": [
+      1258432.030678,
+      1258399.963379,
+      1258496.046066
+     ]
+    }
+   ],
+   "steps": 51075,
+   "launch_ns_samples": [
+    1258432.030678,
+    1258399.963379,
+    1258496.046066
+   ],
+   "ns_per_step_samples": [
+    24.6389,
+    24.6383,
+    24.6402
+   ]
+  },
+  {
+   "barriers_per_step": 2,
+   "work_per_step": 0,
+   "num_warps": 8,
+   "grid": 1,
+   "sizing_trials": [
+    {
+     "steps": 4096,
+     "launch_ns_samples": [
+      128000.00608,
+      126975.998282,
+      128000.00608
+     ]
+    },
+    {
+     "steps": 41936,
+     "launch_ns_samples": [
+      1268736.004829,
+      1292287.945747,
+      1269760.012627
+     ]
+    }
+   ],
+   "steps": 41936,
+   "launch_ns_samples": [
+    1268736.004829,
+    1292287.945747,
+    1269760.012627
+   ],
+   "ns_per_step_samples": [
+    30.2541,
+    30.8157,
+    30.2785
+   ]
+  },
+  {
+   "barriers_per_step": 2,
+   "work_per_step": 0,
+   "num_warps": 8,
+   "grid": 46,
+   "sizing_trials": [
+    {
+     "steps": 4096,
+     "launch_ns_samples": [
+      134143.993258,
+      128000.00608,
+      126975.998282
+     ]
+    },
+    {
+     "steps": 41936,
+     "launch_ns_samples": [
+      1269760.012627,
+      1269760.012627,
+      1269760.012627
+     ]
+    }
+   ],
+   "steps": 41936,
+   "launch_ns_samples": [
+    1269760.012627,
+    1269760.012627,
+    1269760.012627
+   ],
+   "ns_per_step_samples": [
+    30.2785,
+    30.2785,
+    30.2785
+   ]
+  },
+  {
+   "barriers_per_step": 2,
+   "work_per_step": 64,
+   "num_warps": 4,
+   "grid": 1,
+   "sizing_trials": [
+    {
+     "steps": 4096,
+     "launch_ns_samples": [
+      154624.000192,
+      147423.997521,
+      147456.005216
+     ]
+    },
+    {
+     "steps": 36119,
+     "launch_ns_samples": [
+      1277951.955795,
+      1271808.028221,
+      1271456.003189
+     ]
+    }
+   ],
+   "steps": 36119,
+   "launch_ns_samples": [
+    1277951.955795,
+    1271808.028221,
+    1271456.003189
+   ],
+   "ns_per_step_samples": [
+    35.3817,
+    35.2116,
+    35.2019
+   ]
+  },
+  {
+   "barriers_per_step": 2,
+   "work_per_step": 64,
+   "num_warps": 4,
+   "grid": 46,
+   "sizing_trials": [
+    {
+     "steps": 4096,
+     "launch_ns_samples": [
+      150240.004063,
+      150527.998805,
+      150176.003575
+     ]
+    },
+    {
+     "steps": 35458,
+     "launch_ns_samples": [
+      1269472.002983,
+      1267583.966255,
+      1266335.964203
+     ]
+    }
+   ],
+   "steps": 35458,
+   "launch_ns_samples": [
+    1269472.002983,
+    1267583.966255,
+    1266335.964203
+   ],
+   "ns_per_step_samples": [
+    35.8021,
+    35.7489,
+    35.7137
+   ]
+  },
+  {
+   "barriers_per_step": 2,
+   "work_per_step": 64,
+   "num_warps": 8,
+   "grid": 1,
+   "sizing_trials": [
+    {
+     "steps": 4096,
+     "launch_ns_samples": [
+      246784.001589,
+      246784.001589,
+      246784.001589
+     ]
+    },
+    {
+     "steps": 21577,
+     "launch_ns_samples": [
+      1284096.002579,
+      1284000.039101,
+      1283071.994781
+     ]
+    }
+   ],
+   "steps": 21577,
+   "launch_ns_samples": [
+    1284096.002579,
+    1284000.039101,
+    1283071.994781
+   ],
+   "ns_per_step_samples": [
+    59.5123,
+    59.5078,
+    59.4648
+   ]
+  },
+  {
+   "barriers_per_step": 2,
+   "work_per_step": 64,
+   "num_warps": 8,
+   "grid": 46,
+   "sizing_trials": [
+    {
+     "steps": 4096,
+     "launch_ns_samples": [
+      251904.010773,
+      250880.002975,
+      250880.002975
+     ]
+    },
+    {
+     "steps": 21225,
+     "launch_ns_samples": [
+      1284096.002579,
+      1283071.994781,
+      1279999.97139
+     ]
+    }
+   ],
+   "steps": 21225,
+   "launch_ns_samples": [
+    1284096.002579,
+    1283071.994781,
+    1279999.97139
+   ],
+   "ns_per_step_samples": [
+    60.4992,
+    60.451,
+    60.3062
+   ]
+  },
+  {
+   "barriers_per_step": 2,
+   "work_per_step": 512,
+   "num_warps": 4,
+   "grid": 1,
+   "sizing_trials": [
+    {
+     "steps": 4096,
+     "launch_ns_samples": [
+      795647.978783,
+      795455.992222,
+      795552.015305
+     ]
+    },
+    {
+     "steps": 6695,
+     "launch_ns_samples": [
+      1298176.050186,
+      1297407.984734,
+      1298431.992531
+     ]
+    }
+   ],
+   "steps": 6695,
+   "launch_ns_samples": [
+    1298176.050186,
+    1297407.984734,
+    1298431.992531
+   ],
+   "ns_per_step_samples": [
+    193.9023,
+    193.7876,
+    193.9406
+   ]
+  },
+  {
+   "barriers_per_step": 2,
+   "work_per_step": 512,
+   "num_warps": 4,
+   "grid": 46,
+   "sizing_trials": [
+    {
+     "steps": 4096,
+     "launch_ns_samples": [
+      812031.984329,
+      811007.976532,
+      809984.028339
+     ]
+    },
+    {
+     "steps": 6574,
+     "launch_ns_samples": [
+      1296095.967293,
+      1294335.961342,
+      1293087.95929
+     ]
+    }
+   ],
+   "steps": 6574,
+   "launch_ns_samples": [
+    1296095.967293,
+    1294335.961342,
+    1293087.95929
+   ],
+   "ns_per_step_samples": [
+    197.1548,
+    196.8871,
+    196.6973
+   ]
+  },
+  {
+   "barriers_per_step": 2,
+   "work_per_step": 512,
+   "num_warps": 8,
+   "grid": 1,
+   "sizing_trials": [
+    {
+     "steps": 4096,
+     "launch_ns_samples": [
+      1534976.005554,
+      1533951.997757,
+      1534976.005554
+     ]
+    }
+   ],
+   "steps": 4096,
+   "launch_ns_samples": [
+    1534976.005554,
+    1533951.997757,
+    1534976.005554
+   ],
+   "ns_per_step_samples": [
+    374.75,
+    374.5,
+    374.75
+   ]
+  },
+  {
+   "barriers_per_step": 2,
+   "work_per_step": 512,
+   "num_warps": 8,
+   "grid": 46,
+   "sizing_trials": [
+    {
+     "steps": 4096,
+     "launch_ns_samples": [
+      1612800.002098,
+      1609727.978706,
+      1608703.970909
+     ]
+    }
+   ],
+   "steps": 4096,
+   "launch_ns_samples": [
+    1612800.002098,
+    1609727.978706,
+    1608703.970909
+   ],
+   "ns_per_step_samples": [
+    393.75,
+    393.0,
+    392.75
+   ]
+  },
+  {
+   "barriers_per_step": 4,
+   "work_per_step": 0,
+   "num_warps": 4,
+   "grid": 1,
+   "sizing_trials": [
+    {
+     "steps": 4096,
+     "launch_ns_samples": [
+      190464.004874,
+      190464.004874,
+      190464.004874
+     ]
+    },
+    {
+     "steps": 27957,
+     "launch_ns_samples": [
+      1278975.963593,
+      1278975.963593,
+      1279775.977135
+     ]
+    }
+   ],
+   "steps": 27957,
+   "launch_ns_samples": [
+    1278975.963593,
+    1278975.963593,
+    1279775.977135
+   ],
+   "ns_per_step_samples": [
+    45.748,
+    45.748,
+    45.7766
+   ]
+  },
+  {
+   "barriers_per_step": 4,
+   "work_per_step": 0,
+   "num_warps": 4,
+   "grid": 46,
+   "sizing_trials": [
+    {
+     "steps": 4096,
+     "launch_ns_samples": [
+      190464.004874,
+      190464.004874,
+      191200.003028
+     ]
+    },
+    {
+     "steps": 27957,
+     "launch_ns_samples": [
+      1286144.018173,
+      1278975.963593,
+      1278975.963593
+     ]
+    }
+   ],
+   "steps": 27957,
+   "launch_ns_samples": [
+    1286144.018173,
+    1278975.963593,
+    1278975.963593
+   ],
+   "ns_per_step_samples": [
+    46.0044,
+    45.748,
+    45.748
+   ]
+  },
+  {
+   "barriers_per_step": 4,
+   "work_per_step": 0,
+   "num_warps": 8,
+   "grid": 1,
+   "sizing_trials": [
+    {
+     "steps": 4096,
+     "launch_ns_samples": [
+      243711.993098,
+      236543.998122,
+      236543.998122
+     ]
+    },
+    {
+     "steps": 22511,
+     "launch_ns_samples": [
+      1283071.994781,
+      1283807.992935,
+      1283807.992935
+     ]
+    }
+   ],
+   "steps": 22511,
+   "launch_ns_samples": [
+    1283071.994781,
+    1283807.992935,
+    1283807.992935
+   ],
+   "ns_per_step_samples": [
+    56.9976,
+    57.0303,
+    57.0303
+   ]
+  },
+  {
+   "barriers_per_step": 4,
+   "work_per_step": 0,
+   "num_warps": 8,
+   "grid": 46,
+   "sizing_trials": [
+    {
+     "steps": 4096,
+     "launch_ns_samples": [
+      236543.998122,
+      236543.998122,
+      236543.998122
+     ]
+    },
+    {
+     "steps": 22511,
+     "launch_ns_samples": [
+      1284096.002579,
+      1284096.002579,
+      1334272.027016
+     ]
+    }
+   ],
+   "steps": 22511,
+   "launch_ns_samples": [
+    1284096.002579,
+    1284096.002579,
+    1334272.027016
+   ],
+   "ns_per_step_samples": [
+    57.043,
+    57.043,
+    59.272
+   ]
+  },
+  {
+   "barriers_per_step": 4,
+   "work_per_step": 64,
+   "num_warps": 4,
+   "grid": 1,
+   "sizing_trials": [
+    {
+     "steps": 4096,
+     "launch_ns_samples": [
+      197631.99985,
+      190464.004874,
+      190464.004874
+     ]
+    },
+    {
+     "steps": 27957,
+     "launch_ns_samples": [
+      1278975.963593,
+      1278975.963593,
+      1278975.963593
+     ]
+    }
+   ],
+   "steps": 27957,
+   "launch_ns_samples": [
+    1278975.963593,
+    1278975.963593,
+    1278975.963593
+   ],
+   "ns_per_step_samples": [
+    45.748,
+    45.748,
+    45.748
+   ]
+  },
+  {
+   "barriers_per_step": 4,
+   "work_per_step": 64,
+   "num_warps": 4,
+   "grid": 46,
+   "sizing_trials": [
+    {
+     "steps": 4096,
+     "launch_ns_samples": [
+      193535.998464,
+      193535.998464,
+      193535.998464
+     ]
+    },
+    {
+     "steps": 27514,
+     "launch_ns_samples": [
+      1274880.051613,
+      1273856.043816,
+      1272575.974464
+     ]
+    }
+   ],
+   "steps": 27514,
+   "launch_ns_samples": [
+    1274880.051613,
+    1273856.043816,
+    1272575.974464
+   ],
+   "ns_per_step_samples": [
+    46.3357,
+    46.2985,
+    46.2519
+   ]
+  },
+  {
+   "barriers_per_step": 4,
+   "work_per_step": 64,
+   "num_warps": 8,
+   "grid": 1,
+   "sizing_trials": [
+    {
+     "steps": 4096,
+     "launch_ns_samples": [
+      303104.013205,
+      303104.013205,
+      303104.013205
+     ]
+    },
+    {
+     "steps": 17568,
+     "launch_ns_samples": [
+      1293311.953545,
+      1285920.023918,
+      1446912.050247
+     ]
+    }
+   ],
+   "steps": 17568,
+   "launch_ns_samples": [
+    1293311.953545,
+    1285920.023918,
+    1446912.050247
+   ],
+   "ns_per_step_samples": [
+    73.6175,
+    73.1967,
+    82.3607
+   ]
+  },
+  {
+   "barriers_per_step": 4,
+   "work_per_step": 64,
+   "num_warps": 8,
+   "grid": 46,
+   "sizing_trials": [
+    {
+     "steps": 4096,
+     "launch_ns_samples": [
+      307200.014591,
+      307200.014591,
+      307200.014591
+     ]
+    },
+    {
+     "steps": 17334,
+     "launch_ns_samples": [
+      1287168.02597,
+      1294335.961342,
+      1292287.945747
+     ]
+    }
+   ],
+   "steps": 17334,
+   "launch_ns_samples": [
+    1287168.02597,
+    1294335.961342,
+    1292287.945747
+   ],
+   "ns_per_step_samples": [
+    74.2568,
+    74.6704,
+    74.5522
+   ]
+  },
+  {
+   "barriers_per_step": 4,
+   "work_per_step": 512,
+   "num_warps": 4,
+   "grid": 1,
+   "sizing_trials": [
+    {
+     "steps": 4096,
+     "launch_ns_samples": [
+      798720.002174,
+      797695.994377,
+      801792.025566
+     ]
+    },
+    {
+     "steps": 6676,
+     "launch_ns_samples": [
+      1299456.000328,
+      1299263.954163,
+      1298431.992531
+     ]
+    }
+   ],
+   "steps": 6676,
+   "launch_ns_samples": [
+    1299456.000328,
+    1299263.954163,
+    1298431.992531
+   ],
+   "ns_per_step_samples": [
+    194.6459,
+    194.6171,
+    194.4925
+   ]
+  },
+  {
+   "barriers_per_step": 4,
+   "work_per_step": 512,
+   "num_warps": 4,
+   "grid": 46,
+   "sizing_trials": [
+    {
+     "steps": 4096,
+     "launch_ns_samples": [
+      839680.016041,
+      815072.000027,
+      814079.999924
+     ]
+    },
+    {
+     "steps": 6541,
+     "launch_ns_samples": [
+      1301440.000534,
+      1293311.953545,
+      1292160.03418
+     ]
+    }
+   ],
+   "steps": 6541,
+   "launch_ns_samples": [
+    1301440.000534,
+    1293311.953545,
+    1292160.03418
+   ],
+   "ns_per_step_samples": [
+    198.9665,
+    197.7239,
+    197.5478
+   ]
+  },
+  {
+   "barriers_per_step": 4,
+   "work_per_step": 512,
+   "num_warps": 8,
+   "grid": 1,
+   "sizing_trials": [
+    {
+     "steps": 4096,
+     "launch_ns_samples": [
+      1597440.004349,
+      1597440.004349,
+      1597440.004349
+     ]
+    }
+   ],
+   "steps": 4096,
+   "launch_ns_samples": [
+    1597440.004349,
+    1597440.004349,
+    1597440.004349
+   ],
+   "ns_per_step_samples": [
+    390.0,
+    390.0,
+    390.0
+   ]
+  },
+  {
+   "barriers_per_step": 4,
+   "work_per_step": 512,
+   "num_warps": 8,
+   "grid": 46,
+   "sizing_trials": [
+    {
+     "steps": 4096,
+     "launch_ns_samples": [
+      1609727.978706,
+      1606655.955315,
+      1605344.057083
+     ]
+    }
+   ],
+   "steps": 4096,
+   "launch_ns_samples": [
+    1609727.978706,
+    1606655.955315,
+    1605344.057083
+   ],
+   "ns_per_step_samples": [
+    393.0,
+    392.25,
+    391.9297
+   ]
+  },
+  {
+   "barriers_per_step": 8,
+   "work_per_step": 0,
+   "num_warps": 4,
+   "grid": 1,
+   "sizing_trials": [
+    {
+     "steps": 4096,
+     "launch_ns_samples": [
+      363200.008869,
+      362495.988607,
+      363359.987736
+     ]
+    },
+    {
+     "steps": 14690,
+     "launch_ns_samples": [
+      1292032.003403,
+      1292287.945747,
+      1292287.945747
+     ]
+    }
+   ],
+   "steps": 14690,
+   "launch_ns_samples": [
+    1292032.003403,
+    1292287.945747,
+    1292287.945747
+   ],
+   "ns_per_step_samples": [
+    87.9532,
+    87.9706,
+    87.9706
+   ]
+  },
+  {
+   "barriers_per_step": 8,
+   "work_per_step": 0,
+   "num_warps": 4,
+   "grid": 46,
+   "sizing_trials": [
+    {
+     "steps": 4096,
+     "launch_ns_samples": [
+      363519.996405,
+      363200.008869,
+      363519.996405
+     ]
+    },
+    {
+     "steps": 14661,
+     "launch_ns_samples": [
+      1289216.041565,
+      1290240.049362,
+      1290240.049362
+     ]
+    }
+   ],
+   "steps": 14661,
+   "launch_ns_samples": [
+    1289216.041565,
+    1290240.049362,
+    1290240.049362
+   ],
+   "ns_per_step_samples": [
+    87.9351,
+    88.0049,
+    88.0049
+   ]
+  },
+  {
+   "barriers_per_step": 8,
+   "work_per_step": 0,
+   "num_warps": 8,
+   "grid": 1,
+   "sizing_trials": [
+    {
+     "steps": 4096,
+     "launch_ns_samples": [
+      454656.004906,
+      455680.012703,
+      455327.987671
+     ]
+    },
+    {
+     "steps": 11712,
+     "launch_ns_samples": [
+      1294335.961342,
+      1294335.961342,
+      1294080.018997
+     ]
+    }
+   ],
+   "steps": 11712,
+   "launch_ns_samples": [
+    1294335.961342,
+    1294335.961342,
+    1294080.018997
+   ],
+   "ns_per_step_samples": [
+    110.5137,
+    110.5137,
+    110.4918
+   ]
+  },
+  {
+   "barriers_per_step": 8,
+   "work_per_step": 0,
+   "num_warps": 8,
+   "grid": 46,
+   "sizing_trials": [
+    {
+     "steps": 4096,
+     "launch_ns_samples": [
+      455680.012703,
+      455680.012703,
+      455680.012703
+     ]
+    },
+    {
+     "steps": 11686,
+     "launch_ns_samples": [
+      1294335.961342,
+      1294335.961342,
+      1294335.961342
+     ]
+    }
+   ],
+   "steps": 11686,
+   "launch_ns_samples": [
+    1294335.961342,
+    1294335.961342,
+    1294335.961342
+   ],
+   "ns_per_step_samples": [
+    110.7595,
+    110.7595,
+    110.7595
+   ]
+  },
+  {
+   "barriers_per_step": 8,
+   "work_per_step": 64,
+   "num_warps": 4,
+   "grid": 1,
+   "sizing_trials": [
+    {
+     "steps": 4096,
+     "launch_ns_samples": [
+      363519.996405,
+      363519.996405,
+      363519.996405
+     ]
+    },
+    {
+     "steps": 14648,
+     "launch_ns_samples": [
+      1289216.041565,
+      1289216.041565,
+      1290240.049362
+     ]
+    }
+   ],
+   "steps": 14648,
+   "launch_ns_samples": [
+    1289216.041565,
+    1289216.041565,
+    1290240.049362
+   ],
+   "ns_per_step_samples": [
+    88.0131,
+    88.0131,
+    88.083
+   ]
+  },
+  {
+   "barriers_per_step": 8,
+   "work_per_step": 64,
+   "num_warps": 4,
+   "grid": 46,
+   "sizing_trials": [
+    {
+     "steps": 4096,
+     "launch_ns_samples": [
+      366591.989994,
+      366591.989994,
+      366367.995739
+     ]
+    },
+    {
+     "steps": 14535,
+     "launch_ns_samples": [
+      1290240.049362,
+      1289216.041565,
+      1288192.033768
+     ]
+    }
+   ],
+   "steps": 14535,
+   "launch_ns_samples": [
+    1290240.049362,
+    1289216.041565,
+    1288192.033768
+   ],
+   "ns_per_step_samples": [
+    88.7678,
+    88.6974,
+    88.6269
+   ]
+  },
+  {
+   "barriers_per_step": 8,
+   "work_per_step": 64,
+   "num_warps": 8,
+   "grid": 1,
+   "sizing_trials": [
+    {
+     "steps": 4096,
+     "launch_ns_samples": [
+      521215.975285,
+      521215.975285,
+      521215.975285
+     ]
+    },
+    {
+     "steps": 10217,
+     "launch_ns_samples": [
+      1301504.015923,
+      1294335.961342,
+      1294335.961342
+     ]
+    }
+   ],
+   "steps": 10217,
+   "launch_ns_samples": [
+    1301504.015923,
+    1294335.961342,
+    1294335.961342
+   ],
+   "ns_per_step_samples": [
+    127.3861,
+    126.6845,
+    126.6845
+   ]
+  },
+  {
+   "barriers_per_step": 8,
+   "work_per_step": 64,
+   "num_warps": 8,
+   "grid": 46,
+   "sizing_trials": [
+    {
+     "steps": 4096,
+     "launch_ns_samples": [
+      527199.983597,
+      526336.014271,
+      526336.014271
+     ]
+    },
+    {
+     "steps": 10117,
+     "launch_ns_samples": [
+      1294335.961342,
+      1294335.961342,
+      1293311.953545
+     ]
+    }
+   ],
+   "steps": 10117,
+   "launch_ns_samples": [
+    1294335.961342,
+    1294335.961342,
+    1293311.953545
+   ],
+   "ns_per_step_samples": [
+    127.9367,
+    127.9367,
+    127.8355
+   ]
+  },
+  {
+   "barriers_per_step": 8,
+   "work_per_step": 512,
+   "num_warps": 4,
+   "grid": 1,
+   "sizing_trials": [
+    {
+     "steps": 4096,
+     "launch_ns_samples": [
+      818175.971508,
+      812031.984329,
+      812031.984329
+     ]
+    },
+    {
+     "steps": 6558,
+     "launch_ns_samples": [
+      1296383.976936,
+      1297216.057777,
+      1297312.021255
+     ]
+    }
+   ],
+   "steps": 6558,
+   "launch_ns_samples": [
+    1296383.976936,
+    1297216.057777,
+    1297312.021255
+   ],
+   "ns_per_step_samples": [
+    197.6798,
+    197.8067,
+    197.8213
+   ]
+  },
+  {
+   "barriers_per_step": 8,
+   "work_per_step": 512,
+   "num_warps": 4,
+   "grid": 46,
+   "sizing_trials": [
+    {
+     "steps": 4096,
+     "launch_ns_samples": [
+      835583.984852,
+      835583.984852,
+      835583.984852
+     ]
+    },
+    {
+     "steps": 6373,
+     "launch_ns_samples": [
+      1286144.018173,
+      1284096.002579,
+      1283071.994781
+     ]
+    }
+   ],
+   "steps": 6373,
+   "launch_ns_samples": [
+    1286144.018173,
+    1284096.002579,
+    1283071.994781
+   ],
+   "ns_per_step_samples": [
+    201.8114,
+    201.49,
+    201.3294
+   ]
+  },
+  {
+   "barriers_per_step": 8,
+   "work_per_step": 512,
+   "num_warps": 8,
+   "grid": 1,
+   "sizing_trials": [
+    {
+     "steps": 4096,
+     "launch_ns_samples": [
+      1868800.04406,
+      1868800.04406,
+      1868800.04406
+     ]
+    }
+   ],
+   "steps": 4096,
+   "launch_ns_samples": [
+    1868800.04406,
+    1868800.04406,
+    1868800.04406
+   ],
+   "ns_per_step_samples": [
+    456.25,
+    456.25,
+    456.25
+   ]
+  },
+  {
+   "barriers_per_step": 8,
+   "work_per_step": 512,
+   "num_warps": 8,
+   "grid": 46,
+   "sizing_trials": [
+    {
+     "steps": 4096,
+     "launch_ns_samples": [
+      1894400.000572,
+      1893375.992775,
+      1913856.02951
+     ]
+    }
+   ],
+   "steps": 4096,
+   "launch_ns_samples": [
+    1894400.000572,
+    1893375.992775,
+    1913856.02951
+   ],
+   "ns_per_step_samples": [
+    462.5,
+    462.25,
+    467.25
+   ]
+  },
+  {
+   "barriers_per_step": 14,
+   "work_per_step": 0,
+   "num_warps": 4,
+   "grid": 1,
+   "sizing_trials": [
+    {
+     "steps": 4096,
+     "launch_ns_samples": [
+      621536.016464,
+      622591.972351,
+      621568.024158
+     ]
+    },
+    {
+     "steps": 8568,
+     "launch_ns_samples": [
+      1296383.976936,
+      1296383.976936,
+      1296383.976936
+     ]
+    }
+   ],
+   "steps": 8568,
+   "launch_ns_samples": [
+    1296383.976936,
+    1296383.976936,
+    1296383.976936
+   ],
+   "ns_per_step_samples": [
+    151.3053,
+    151.3053,
+    151.3053
+   ]
+  },
+  {
+   "barriers_per_step": 14,
+   "work_per_step": 0,
+   "num_warps": 4,
+   "grid": 46,
+   "sizing_trials": [
+    {
+     "steps": 4096,
+     "launch_ns_samples": [
+      628736.019135,
+      621568.024158,
+      622399.98579
+     ]
+    },
+    {
+     "steps": 8567,
+     "launch_ns_samples": [
+      1297407.984734,
+      1298400.044441,
+      1298336.029053
+     ]
+    }
+   ],
+   "steps": 8567,
+   "launch_ns_samples": [
+    1297407.984734,
+    1298400.044441,
+    1298336.029053
+   ],
+   "ns_per_step_samples": [
+    151.4425,
+    151.5583,
+    151.5508
+   ]
+  },
+  {
+   "barriers_per_step": 14,
+   "work_per_step": 0,
+   "num_warps": 8,
+   "grid": 1,
+   "sizing_trials": [
+    {
+     "steps": 4096,
+     "launch_ns_samples": [
+      782335.996628,
+      782335.996628,
+      783263.981342
+     ]
+    },
+    {
+     "steps": 6807,
+     "launch_ns_samples": [
+      1298431.992531,
+      1298303.961754,
+      1321984.052658
+     ]
+    }
+   ],
+   "steps": 6807,
+   "launch_ns_samples": [
+    1298431.992531,
+    1298303.961754,
+    1321984.052658
+   ],
+   "ns_per_step_samples": [
+    190.7495,
+    190.7307,
+    194.2095
+   ]
+  },
+  {
+   "barriers_per_step": 14,
+   "work_per_step": 0,
+   "num_warps": 8,
+   "grid": 46,
+   "sizing_trials": [
+    {
+     "steps": 4096,
+     "launch_ns_samples": [
+      784384.012222,
+      784384.012222,
+      784384.012222
+     ]
+    },
+    {
+     "steps": 6789,
+     "launch_ns_samples": [
+      1305600.047112,
+      1297407.984734,
+      1298367.977142
+     ]
+    }
+   ],
+   "steps": 6789,
+   "launch_ns_samples": [
+    1305600.047112,
+    1297407.984734,
+    1298367.977142
+   ],
+   "ns_per_step_samples": [
+    192.3111,
+    191.1044,
+    191.2458
+   ]
+  },
+  {
+   "barriers_per_step": 14,
+   "work_per_step": 64,
+   "num_warps": 4,
+   "grid": 1,
+   "sizing_trials": [
+    {
+     "steps": 4096,
+     "launch_ns_samples": [
+      622591.972351,
+      622591.972351,
+      622464.001179
+     ]
+    },
+    {
+     "steps": 8555,
+     "launch_ns_samples": [
+      1295359.969139,
+      1296383.976936,
+      1296383.976936
+     ]
+    }
+   ],
+   "steps": 8555,
+   "launch_ns_samples": [
+    1295359.969139,
+    1296383.976936,
+    1296383.976936
+   ],
+   "ns_per_step_samples": [
+    151.4155,
+    151.5352,
+    151.5352
+   ]
+  },
+  {
+   "barriers_per_step": 14,
+   "work_per_step": 64,
+   "num_warps": 4,
+   "grid": 46,
+   "sizing_trials": [
+    {
+     "steps": 4096,
+     "launch_ns_samples": [
+      626399.993896,
+      625663.995743,
+      625599.980354
+     ]
+    },
+    {
+     "steps": 8512,
+     "launch_ns_samples": [
+      1295359.969139,
+      1295359.969139,
+      1294335.961342
+     ]
+    }
+   ],
+   "steps": 8512,
+   "launch_ns_samples": [
+    1295359.969139,
+    1295359.969139,
+    1294335.961342
+   ],
+   "ns_per_step_samples": [
+    152.1804,
+    152.1804,
+    152.0601
+   ]
+  },
+  {
+   "barriers_per_step": 14,
+   "work_per_step": 64,
+   "num_warps": 8,
+   "grid": 1,
+   "sizing_trials": [
+    {
+     "steps": 4096,
+     "launch_ns_samples": [
+      848896.026611,
+      848896.026611,
+      848896.026611
+     ]
+    },
+    {
+     "steps": 6273,
+     "launch_ns_samples": [
+      1298431.992531,
+      1298431.992531,
+      1298431.992531
+     ]
+    }
+   ],
+   "steps": 6273,
+   "launch_ns_samples": [
+    1298431.992531,
+    1298431.992531,
+    1298431.992531
+   ],
+   "ns_per_step_samples": [
+    206.9874,
+    206.9874,
+    206.9874
+   ]
+  },
+  {
+   "barriers_per_step": 14,
+   "work_per_step": 64,
+   "num_warps": 8,
+   "grid": 46,
+   "sizing_trials": [
+    {
+     "steps": 4096,
+     "launch_ns_samples": [
+      855871.975422,
+      855040.01379,
+      855711.996555
+     ]
+    },
+    {
+     "steps": 6228,
+     "launch_ns_samples": [
+      1296383.976936,
+      1297343.969345,
+      1296383.976936
+     ]
+    }
+   ],
+   "steps": 6228,
+   "launch_ns_samples": [
+    1296383.976936,
+    1297343.969345,
+    1296383.976936
+   ],
+   "ns_per_step_samples": [
+    208.1541,
+    208.3083,
+    208.1541
+   ]
+  },
+  {
+   "barriers_per_step": 14,
+   "work_per_step": 512,
+   "num_warps": 4,
+   "grid": 1,
+   "sizing_trials": [
+    {
+     "steps": 4096,
+     "launch_ns_samples": [
+      844672.02425,
+      844799.995422,
+      844767.987728
+     ]
+    },
+    {
+     "steps": 6304,
+     "launch_ns_samples": [
+      1298079.967499,
+      1297407.984734,
+      1297407.984734
+     ]
+    }
+   ],
+   "steps": 6304,
+   "launch_ns_samples": [
+    1298079.967499,
+    1297407.984734,
+    1297407.984734
+   ],
+   "ns_per_step_samples": [
+    205.9137,
+    205.8071,
+    205.8071
+   ]
+  },
+  {
+   "barriers_per_step": 14,
+   "work_per_step": 512,
+   "num_warps": 4,
+   "grid": 46,
+   "sizing_trials": [
+    {
+     "steps": 4096,
+     "launch_ns_samples": [
+      867327.988148,
+      872448.027134,
+      864256.024361
+     ]
+    },
+    {
+     "steps": 6162,
+     "launch_ns_samples": [
+      1294335.961342,
+      1292287.945747,
+      1290240.049362
+     ]
+    }
+   ],
+   "steps": 6162,
+   "launch_ns_samples": [
+    1294335.961342,
+    1292287.945747,
+    1290240.049362
+   ],
+   "ns_per_step_samples": [
+    210.0513,
+    209.7189,
+    209.3866
+   ]
+  },
+  {
+   "barriers_per_step": 14,
+   "work_per_step": 512,
+   "num_warps": 8,
+   "grid": 1,
+   "sizing_trials": [
+    {
+     "steps": 4096,
+     "launch_ns_samples": [
+      1925119.996071,
+      1932288.050652,
+      1925119.996071
+     ]
+    }
+   ],
+   "steps": 4096,
+   "launch_ns_samples": [
+    1925119.996071,
+    1932288.050652,
+    1925119.996071
+   ],
+   "ns_per_step_samples": [
+    470.0,
+    471.75,
+    470.0
+   ]
+  },
+  {
+   "barriers_per_step": 14,
+   "work_per_step": 512,
+   "num_warps": 8,
+   "grid": 46,
+   "sizing_trials": [
+    {
+     "steps": 4096,
+     "launch_ns_samples": [
+      1958912.014961,
+      1954815.983772,
+      1950719.952583
+     ]
+    }
+   ],
+   "steps": 4096,
+   "launch_ns_samples": [
+    1958912.014961,
+    1954815.983772,
+    1950719.952583
+   ],
+   "ns_per_step_samples": [
+    478.25,
+    477.25,
+    476.25
+   ]
+  }
+ ]
+}

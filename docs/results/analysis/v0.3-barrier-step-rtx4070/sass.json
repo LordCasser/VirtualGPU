@@ -1,0 +1,257 @@
+{
+ "status": "passed",
+ "instances": {
+  "B0_W0": {
+   "status": "passed",
+   "bar_sync": 0,
+   "ffma": 0,
+   "other": [
+    "BRA",
+    "IADD3",
+    "ISETP.GE.AND",
+    "UIADD3"
+   ],
+   "loop_instructions": 4
+  },
+  "B0_W64": {
+   "status": "passed",
+   "bar_sync": 0,
+   "ffma": 64,
+   "other": [
+    "BRA",
+    "IADD3",
+    "ISETP.GE.AND",
+    "UIADD3"
+   ],
+   "loop_instructions": 68
+  },
+  "B0_W512": {
+   "status": "passed",
+   "bar_sync": 0,
+   "ffma": 512,
+   "other": [
+    "BRA",
+    "IADD3",
+    "ISETP.GE.AND",
+    "UIADD3"
+   ],
+   "loop_instructions": 517,
+   "loop_exit_branch": {
+    "address": "0x21e0",
+    "predicate": "@P0",
+    "opcode": "CALL.REL.NOINC",
+    "target": "0x2200"
+   }
+  },
+  "B1_W0": {
+   "status": "passed",
+   "bar_sync": 1,
+   "ffma": 0,
+   "other": [
+    "BRA",
+    "IADD3",
+    "ISETP.GE.AND",
+    "UIADD3"
+   ],
+   "loop_instructions": 5
+  },
+  "B1_W64": {
+   "status": "passed",
+   "bar_sync": 1,
+   "ffma": 64,
+   "other": [
+    "BRA",
+    "IADD3",
+    "ISETP.GE.AND",
+    "UIADD3"
+   ],
+   "loop_instructions": 69
+  },
+  "B1_W512": {
+   "status": "passed",
+   "bar_sync": 1,
+   "ffma": 512,
+   "other": [
+    "BRA",
+    "IADD3",
+    "ISETP.GE.AND",
+    "UIADD3"
+   ],
+   "loop_instructions": 518,
+   "loop_exit_branch": {
+    "address": "0x21f0",
+    "predicate": "@P0",
+    "opcode": "CALL.REL.NOINC",
+    "target": "0x2210"
+   }
+  },
+  "B2_W0": {
+   "status": "passed",
+   "bar_sync": 2,
+   "ffma": 0,
+   "other": [
+    "BRA",
+    "IADD3",
+    "ISETP.GE.AND",
+    "UIADD3"
+   ],
+   "loop_instructions": 6
+  },
+  "B2_W64": {
+   "status": "passed",
+   "bar_sync": 2,
+   "ffma": 64,
+   "other": [
+    "BRA",
+    "IADD3",
+    "ISETP.GE.AND",
+    "UIADD3"
+   ],
+   "loop_instructions": 70
+  },
+  "B2_W512": {
+   "status": "passed",
+   "bar_sync": 2,
+   "ffma": 512,
+   "other": [
+    "BRA",
+    "IADD3",
+    "ISETP.GE.AND",
+    "UIADD3"
+   ],
+   "loop_instructions": 519,
+   "loop_exit_branch": {
+    "address": "0x2200",
+    "predicate": "@P0",
+    "opcode": "CALL.REL.NOINC",
+    "target": "0x2220"
+   }
+  },
+  "B4_W0": {
+   "status": "passed",
+   "bar_sync": 4,
+   "ffma": 0,
+   "other": [
+    "BRA",
+    "IADD3",
+    "ISETP.GE.AND",
+    "UIADD3"
+   ],
+   "loop_instructions": 8
+  },
+  "B4_W64": {
+   "status": "passed",
+   "bar_sync": 4,
+   "ffma": 64,
+   "other": [
+    "BRA",
+    "IADD3",
+    "ISETP.GE.AND",
+    "UIADD3"
+   ],
+   "loop_instructions": 72
+  },
+  "B4_W512": {
+   "status": "passed",
+   "bar_sync": 4,
+   "ffma": 512,
+   "other": [
+    "BRA",
+    "IADD3",
+    "ISETP.GE.AND",
+    "UIADD3"
+   ],
+   "loop_instructions": 521,
+   "loop_exit_branch": {
+    "address": "0x2220",
+    "predicate": "@P0",
+    "opcode": "CALL.REL.NOINC",
+    "target": "0x2240"
+   }
+  },
+  "B8_W0": {
+   "status": "passed",
+   "bar_sync": 8,
+   "ffma": 0,
+   "other": [
+    "BRA",
+    "IADD3",
+    "ISETP.GE.AND",
+    "UIADD3"
+   ],
+   "loop_instructions": 12
+  },
+  "B8_W64": {
+   "status": "passed",
+   "bar_sync": 8,
+   "ffma": 64,
+   "other": [
+    "BRA",
+    "IADD3",
+    "ISETP.GE.AND",
+    "UIADD3"
+   ],
+   "loop_instructions": 76
+  },
+  "B8_W512": {
+   "status": "passed",
+   "bar_sync": 8,
+   "ffma": 512,
+   "other": [
+    "BRA",
+    "IADD3",
+    "ISETP.GE.AND",
+    "UIADD3"
+   ],
+   "loop_instructions": 525,
+   "loop_exit_branch": {
+    "address": "0x2260",
+    "predicate": "@P0",
+    "opcode": "CALL.REL.NOINC",
+    "target": "0x2280"
+   }
+  },
+  "B14_W0": {
+   "status": "passed",
+   "bar_sync": 14,
+   "ffma": 0,
+   "other": [
+    "BRA",
+    "IADD3",
+    "ISETP.GE.AND",
+    "UIADD3"
+   ],
+   "loop_instructions": 18
+  },
+  "B14_W64": {
+   "status": "passed",
+   "bar_sync": 14,
+   "ffma": 64,
+   "other": [
+    "BRA",
+    "IADD3",
+    "ISETP.GE.AND",
+    "UIADD3"
+   ],
+   "loop_instructions": 82
+  },
+  "B14_W512": {
+   "status": "passed",
+   "bar_sync": 14,
+   "ffma": 512,
+   "other": [
+    "BRA",
+    "IADD3",
+    "ISETP.GE.AND",
+    "UIADD3"
+   ],
+   "loop_instructions": 531,
+   "loop_exit_branch": {
+    "address": "0x22c0",
+    "predicate": "@P0",
+    "opcode": "CALL.REL.NOINC",
+    "target": "0x22e0"
+   }
+  }
+ }
+}

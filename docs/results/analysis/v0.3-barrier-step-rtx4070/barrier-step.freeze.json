@@ -1,0 +1,800 @@
+{
+ "mode": "barrier-step",
+ "pilot_min_ns": 1250000,
+ "capture_min_ns": 1000000,
+ "schedule_sha256": "1a16228227f7144954b31670d62bc392c3741b94ec882298a10db9aa76309cad",
+ "points": [
+  {
+   "point": {
+    "field": "points",
+    "barriers_per_step": 0,
+    "work_per_step": 0,
+    "num_warps": 4,
+    "grid": 1
+   },
+   "steps": 113886,
+   "pilot_min_ns": 1299360.03685
+  },
+  {
+   "point": {
+    "field": "points",
+    "barriers_per_step": 0,
+    "work_per_step": 0,
+    "num_warps": 4,
+    "grid": 46
+   },
+   "steps": 113694,
+   "pilot_min_ns": 1299456.000328
+  },
+  {
+   "point": {
+    "field": "points",
+    "barriers_per_step": 0,
+    "work_per_step": 0,
+    "num_warps": 8,
+    "grid": 1
+   },
+   "steps": 106514,
+   "pilot_min_ns": 1298431.992531
+  },
+  {
+   "point": {
+    "field": "points",
+    "barriers_per_step": 0,
+    "work_per_step": 0,
+    "num_warps": 8,
+    "grid": 46
+   },
+   "steps": 106327,
+   "pilot_min_ns": 1299456.000328
+  },
+  {
+   "point": {
+    "field": "points",
+    "barriers_per_step": 0,
+    "work_per_step": 64,
+    "num_warps": 4,
+    "grid": 1
+   },
+   "steps": 41936,
+   "pilot_min_ns": 1269760.012627
+  },
+  {
+   "point": {
+    "field": "points",
+    "barriers_per_step": 0,
+    "work_per_step": 64,
+    "num_warps": 4,
+    "grid": 46
+   },
+   "steps": 40000,
+   "pilot_min_ns": 1255424.022675
+  },
+  {
+   "point": {
+    "field": "points",
+    "barriers_per_step": 0,
+    "work_per_step": 64,
+    "num_warps": 8,
+    "grid": 1
+   },
+   "steps": 23964,
+   "pilot_min_ns": 1282047.986984
+  },
+  {
+   "point": {
+    "field": "points",
+    "barriers_per_step": 0,
+    "work_per_step": 64,
+    "num_warps": 8,
+    "grid": 46
+   },
+   "steps": 23112,
+   "pilot_min_ns": 1273856.043816
+  },
+  {
+   "point": {
+    "field": "points",
+    "barriers_per_step": 0,
+    "work_per_step": 512,
+    "num_warps": 4,
+    "grid": 1
+   },
+   "steps": 5991,
+   "pilot_min_ns": 1298431.992531
+  },
+  {
+   "point": {
+    "field": "points",
+    "barriers_per_step": 0,
+    "work_per_step": 512,
+    "num_warps": 4,
+    "grid": 46
+   },
+   "steps": 5804,
+   "pilot_min_ns": 1285120.010376
+  },
+  {
+   "point": {
+    "field": "points",
+    "barriers_per_step": 0,
+    "work_per_step": 512,
+    "num_warps": 8,
+    "grid": 1
+   },
+   "steps": 4096,
+   "pilot_min_ns": 1702911.973
+  },
+  {
+   "point": {
+    "field": "points",
+    "barriers_per_step": 0,
+    "work_per_step": 512,
+    "num_warps": 8,
+    "grid": 46
+   },
+   "steps": 4096,
+   "pilot_min_ns": 1756160.020828
+  },
+  {
+   "point": {
+    "field": "points",
+    "barriers_per_step": 1,
+    "work_per_step": 0,
+    "num_warps": 4,
+    "grid": 1
+   },
+   "steps": 76844,
+   "pilot_min_ns": 1299456.000328
+  },
+  {
+   "point": {
+    "field": "points",
+    "barriers_per_step": 1,
+    "work_per_step": 0,
+    "num_warps": 4,
+    "grid": 46
+   },
+   "steps": 76846,
+   "pilot_min_ns": 1300160.050392
+  },
+  {
+   "point": {
+    "field": "points",
+    "barriers_per_step": 1,
+    "work_per_step": 0,
+    "num_warps": 8,
+    "grid": 1
+   },
+   "steps": 72446,
+   "pilot_min_ns": 1300320.029259
+  },
+  {
+   "point": {
+    "field": "points",
+    "barriers_per_step": 1,
+    "work_per_step": 0,
+    "num_warps": 8,
+    "grid": 46
+   },
+   "steps": 72446,
+   "pilot_min_ns": 1300480.008125
+  },
+  {
+   "point": {
+    "field": "points",
+    "barriers_per_step": 1,
+    "work_per_step": 64,
+    "num_warps": 4,
+    "grid": 1
+   },
+   "steps": 36880,
+   "pilot_min_ns": 1271808.028221
+  },
+  {
+   "point": {
+    "field": "points",
+    "barriers_per_step": 1,
+    "work_per_step": 64,
+    "num_warps": 4,
+    "grid": 46
+   },
+   "steps": 36112,
+   "pilot_min_ns": 1262527.942657
+  },
+  {
+   "point": {
+    "field": "points",
+    "barriers_per_step": 1,
+    "work_per_step": 64,
+    "num_warps": 8,
+    "grid": 1
+   },
+   "steps": 22034,
+   "pilot_min_ns": 1286975.979805
+  },
+  {
+   "point": {
+    "field": "points",
+    "barriers_per_step": 1,
+    "work_per_step": 64,
+    "num_warps": 8,
+    "grid": 46
+   },
+   "steps": 21583,
+   "pilot_min_ns": 1278975.963593
+  },
+  {
+   "point": {
+    "field": "points",
+    "barriers_per_step": 1,
+    "work_per_step": 512,
+    "num_warps": 4,
+    "grid": 1
+   },
+   "steps": 6550,
+   "pilot_min_ns": 1297407.984734
+  },
+  {
+   "point": {
+    "field": "points",
+    "barriers_per_step": 1,
+    "work_per_step": 512,
+    "num_warps": 4,
+    "grid": 46
+   },
+   "steps": 6381,
+   "pilot_min_ns": 1281023.979187
+  },
+  {
+   "point": {
+    "field": "points",
+    "barriers_per_step": 1,
+    "work_per_step": 512,
+    "num_warps": 8,
+    "grid": 1
+   },
+   "steps": 4096,
+   "pilot_min_ns": 1691648.006439
+  },
+  {
+   "point": {
+    "field": "points",
+    "barriers_per_step": 1,
+    "work_per_step": 512,
+    "num_warps": 8,
+    "grid": 46
+   },
+   "steps": 4096,
+   "pilot_min_ns": 1769472.002983
+  },
+  {
+   "point": {
+    "field": "points",
+    "barriers_per_step": 2,
+    "work_per_step": 0,
+    "num_warps": 4,
+    "grid": 1
+   },
+   "steps": 51122,
+   "pilot_min_ns": 1259263.99231
+  },
+  {
+   "point": {
+    "field": "points",
+    "barriers_per_step": 2,
+    "work_per_step": 0,
+    "num_warps": 4,
+    "grid": 46
+   },
+   "steps": 51075,
+   "pilot_min_ns": 1258399.963379
+  },
+  {
+   "point": {
+    "field": "points",
+    "barriers_per_step": 2,
+    "work_per_step": 0,
+    "num_warps": 8,
+    "grid": 1
+   },
+   "steps": 41936,
+   "pilot_min_ns": 1268736.004829
+  },
+  {
+   "point": {
+    "field": "points",
+    "barriers_per_step": 2,
+    "work_per_step": 0,
+    "num_warps": 8,
+    "grid": 46
+   },
+   "steps": 41936,
+   "pilot_min_ns": 1269760.012627
+  },
+  {
+   "point": {
+    "field": "points",
+    "barriers_per_step": 2,
+    "work_per_step": 64,
+    "num_warps": 4,
+    "grid": 1
+   },
+   "steps": 36119,
+   "pilot_min_ns": 1271456.003189
+  },
+  {
+   "point": {
+    "field": "points",
+    "barriers_per_step": 2,
+    "work_per_step": 64,
+    "num_warps": 4,
+    "grid": 46
+   },
+   "steps": 35458,
+   "pilot_min_ns": 1266335.964203
+  },
+  {
+   "point": {
+    "field": "points",
+    "barriers_per_step": 2,
+    "work_per_step": 64,
+    "num_warps": 8,
+    "grid": 1
+   },
+   "steps": 21577,
+   "pilot_min_ns": 1283071.994781
+  },
+  {
+   "point": {
+    "field": "points",
+    "barriers_per_step": 2,
+    "work_per_step": 64,
+    "num_warps": 8,
+    "grid": 46
+   },
+   "steps": 21225,
+   "pilot_min_ns": 1279999.97139
+  },
+  {
+   "point": {
+    "field": "points",
+    "barriers_per_step": 2,
+    "work_per_step": 512,
+    "num_warps": 4,
+    "grid": 1
+   },
+   "steps": 6695,
+   "pilot_min_ns": 1297407.984734
+  },
+  {
+   "point": {
+    "field": "points",
+    "barriers_per_step": 2,
+    "work_per_step": 512,
+    "num_warps": 4,
+    "grid": 46
+   },
+   "steps": 6574,
+   "pilot_min_ns": 1293087.95929
+  },
+  {
+   "point": {
+    "field": "points",
+    "barriers_per_step": 2,
+    "work_per_step": 512,
+    "num_warps": 8,
+    "grid": 1
+   },
+   "steps": 4096,
+   "pilot_min_ns": 1533951.997757
+  },
+  {
+   "point": {
+    "field": "points",
+    "barriers_per_step": 2,
+    "work_per_step": 512,
+    "num_warps": 8,
+    "grid": 46
+   },
+   "steps": 4096,
+   "pilot_min_ns": 1608703.970909
+  },
+  {
+   "point": {
+    "field": "points",
+    "barriers_per_step": 4,
+    "work_per_step": 0,
+    "num_warps": 4,
+    "grid": 1
+   },
+   "steps": 27957,
+   "pilot_min_ns": 1278975.963593
+  },
+  {
+   "point": {
+    "field": "points",
+    "barriers_per_step": 4,
+    "work_per_step": 0,
+    "num_warps": 4,
+    "grid": 46
+   },
+   "steps": 27957,
+   "pilot_min_ns": 1278975.963593
+  },
+  {
+   "point": {
+    "field": "points",
+    "barriers_per_step": 4,
+    "work_per_step": 0,
+    "num_warps": 8,
+    "grid": 1
+   },
+   "steps": 22511,
+   "pilot_min_ns": 1283071.994781
+  },
+  {
+   "point": {
+    "field": "points",
+    "barriers_per_step": 4,
+    "work_per_step": 0,
+    "num_warps": 8,
+    "grid": 46
+   },
+   "steps": 22511,
+   "pilot_min_ns": 1284096.002579
+  },
+  {
+   "point": {
+    "field": "points",
+    "barriers_per_step": 4,
+    "work_per_step": 64,
+    "num_warps": 4,
+    "grid": 1
+   },
+   "steps": 27957,
+   "pilot_min_ns": 1278975.963593
+  },
+  {
+   "point": {
+    "field": "points",
+    "barriers_per_step": 4,
+    "work_per_step": 64,
+    "num_warps": 4,
+    "grid": 46
+   },
+   "steps": 27514,
+   "pilot_min_ns": 1272575.974464
+  },
+  {
+   "point": {
+    "field": "points",
+    "barriers_per_step": 4,
+    "work_per_step": 64,
+    "num_warps": 8,
+    "grid": 1
+   },
+   "steps": 17568,
+   "pilot_min_ns": 1285920.023918
+  },
+  {
+   "point": {
+    "field": "points",
+    "barriers_per_step": 4,
+    "work_per_step": 64,
+    "num_warps": 8,
+    "grid": 46
+   },
+   "steps": 17334,
+   "pilot_min_ns": 1287168.02597
+  },
+  {
+   "point": {
+    "field": "points",
+    "barriers_per_step": 4,
+    "work_per_step": 512,
+    "num_warps": 4,
+    "grid": 1
+   },
+   "steps": 6676,
+   "pilot_min_ns": 1298431.992531
+  },
+  {
+   "point": {
+    "field": "points",
+    "barriers_per_step": 4,
+    "work_per_step": 512,
+    "num_warps": 4,
+    "grid": 46
+   },
+   "steps": 6541,
+   "pilot_min_ns": 1292160.03418
+  },
+  {
+   "point": {
+    "field": "points",
+    "barriers_per_step": 4,
+    "work_per_step": 512,
+    "num_warps": 8,
+    "grid": 1
+   },
+   "steps": 4096,
+   "pilot_min_ns": 1597440.004349
+  },
+  {
+   "point": {
+    "field": "points",
+    "barriers_per_step": 4,
+    "work_per_step": 512,
+    "num_warps": 8,
+    "grid": 46
+   },
+   "steps": 4096,
+   "pilot_min_ns": 1605344.057083
+  },
+  {
+   "point": {
+    "field": "points",
+    "barriers_per_step": 8,
+    "work_per_step": 0,
+    "num_warps": 4,
+    "grid": 1
+   },
+   "steps": 14690,
+   "pilot_min_ns": 1292032.003403
+  },
+  {
+   "point": {
+    "field": "points",
+    "barriers_per_step": 8,
+    "work_per_step": 0,
+    "num_warps": 4,
+    "grid": 46
+   },
+   "steps": 14661,
+   "pilot_min_ns": 1289216.041565
+  },
+  {
+   "point": {
+    "field": "points",
+    "barriers_per_step": 8,
+    "work_per_step": 0,
+    "num_warps": 8,
+    "grid": 1
+   },
+   "steps": 11712,
+   "pilot_min_ns": 1294080.018997
+  },
+  {
+   "point": {
+    "field": "points",
+    "barriers_per_step": 8,
+    "work_per_step": 0,
+    "num_warps": 8,
+    "grid": 46
+   },
+   "steps": 11686,
+   "pilot_min_ns": 1294335.961342
+  },
+  {
+   "point": {
+    "field": "points",
+    "barriers_per_step": 8,
+    "work_per_step": 64,
+    "num_warps": 4,
+    "grid": 1
+   },
+   "steps": 14648,
+   "pilot_min_ns": 1289216.041565
+  },
+  {
+   "point": {
+    "field": "points",
+    "barriers_per_step": 8,
+    "work_per_step": 64,
+    "num_warps": 4,
+    "grid": 46
+   },
+   "steps": 14535,
+   "pilot_min_ns": 1288192.033768
+  },
+  {
+   "point": {
+    "field": "points",
+    "barriers_per_step": 8,
+    "work_per_step": 64,
+    "num_warps": 8,
+    "grid": 1
+   },
+   "steps": 10217,
+   "pilot_min_ns": 1294335.961342
+  },
+  {
+   "point": {
+    "field": "points",
+    "barriers_per_step": 8,
+    "work_per_step": 64,
+    "num_warps": 8,
+    "grid": 46
+   },
+   "steps": 10117,
+   "pilot_min_ns": 1293311.953545
+  },
+  {
+   "point": {
+    "field": "points",
+    "barriers_per_step": 8,
+    "work_per_step": 512,
+    "num_warps": 4,
+    "grid": 1
+   },
+   "steps": 6558,
+   "pilot_min_ns": 1296383.976936
+  },
+  {
+   "point": {
+    "field": "points",
+    "barriers_per_step": 8,
+    "work_per_step": 512,
+    "num_warps": 4,
+    "grid": 46
+   },
+   "steps": 6373,
+   "pilot_min_ns": 1283071.994781
+  },
+  {
+   "point": {
+    "field": "points",
+    "barriers_per_step": 8,
+    "work_per_step": 512,
+    "num_warps": 8,
+    "grid": 1
+   },
+   "steps": 4096,
+   "pilot_min_ns": 1868800.04406
+  },
+  {
+   "point": {
+    "field": "points",
+    "barriers_per_step": 8,
+    "work_per_step": 512,
+    "num_warps": 8,
+    "grid": 46
+   },
+   "steps": 4096,
+   "pilot_min_ns": 1893375.992775
+  },
+  {
+   "point": {
+    "field": "points",
+    "barriers_per_step": 14,
+    "work_per_step": 0,
+    "num_warps": 4,
+    "grid": 1
+   },
+   "steps": 8568,
+   "pilot_min_ns": 1296383.976936
+  },
+  {
+   "point": {
+    "field": "points",
+    "barriers_per_step": 14,
+    "work_per_step": 0,
+    "num_warps": 4,
+    "grid": 46
+   },
+   "steps": 8567,
+   "pilot_min_ns": 1297407.984734
+  },
+  {
+   "point": {
+    "field": "points",
+    "barriers_per_step": 14,
+    "work_per_step": 0,
+    "num_warps": 8,
+    "grid": 1
+   },
+   "steps": 6807,
+   "pilot_min_ns": 1298303.961754
+  },
+  {
+   "point": {
+    "field": "points",
+    "barriers_per_step": 14,
+    "work_per_step": 0,
+    "num_warps": 8,
+    "grid": 46
+   },
+   "steps": 6789,
+   "pilot_min_ns": 1297407.984734
+  },
+  {
+   "point": {
+    "field": "points",
+    "barriers_per_step": 14,
+    "work_per_step": 64,
+    "num_warps": 4,
+    "grid": 1
+   },
+   "steps": 8555,
+   "pilot_min_ns": 1295359.969139
+  },
+  {
+   "point": {
+    "field": "points",
+    "barriers_per_step": 14,
+    "work_per_step": 64,
+    "num_warps": 4,
+    "grid": 46
+   },
+   "steps": 8512,
+   "pilot_min_ns": 1294335.961342
+  },
+  {
+   "point": {
+    "field": "points",
+    "barriers_per_step": 14,
+    "work_per_step": 64,
+    "num_warps": 8,
+    "grid": 1
+   },
+   "steps": 6273,
+   "pilot_min_ns": 1298431.992531
+  },
+  {
+   "point": {
+    "field": "points",
+    "barriers_per_step": 14,
+    "work_per_step": 64,
+    "num_warps": 8,
+    "grid": 46
+   },
+   "steps": 6228,
+   "pilot_min_ns": 1296383.976936
+  },
+  {
+   "point": {
+    "field": "points",
+    "barriers_per_step": 14,
+    "work_per_step": 512,
+    "num_warps": 4,
+    "grid": 1
+   },
+   "steps": 6304,
+   "pilot_min_ns": 1297407.984734
+  },
+  {
+   "point": {
+    "field": "points",
+    "barriers_per_step": 14,
+    "work_per_step": 512,
+    "num_warps": 4,
+    "grid": 46
+   },
+   "steps": 6162,
+   "pilot_min_ns": 1290240.049362
+  },
+  {
+   "point": {
+    "field": "points",
+    "barriers_per_step": 14,
+    "work_per_step": 512,
+    "num_warps": 8,
+    "grid": 1
+   },
+   "steps": 4096,
+   "pilot_min_ns": 1925119.996071
+  },
+  {
+   "point": {
+    "field": "points",
+    "barriers_per_step": 14,
+    "work_per_step": 512,
+    "num_warps": 8,
+    "grid": 46
+   },
+   "steps": 4096,
+   "pilot_min_ns": 1950719.952583
+  }
+ ]
+}
