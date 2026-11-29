@@ -425,12 +425,54 @@ def _semantic_checks(profile: dict[str, Any]) -> list[str]:
     return errors
 
 
+def _rtx4070_carry_schema(schema: dict[str, Any]) -> dict[str, Any]:
+    """Extend validation for the one scoped protocol without changing the bundled schema."""
+    sha = {"$ref": "#/$defs/Sha256"}
+    binding = {
+        "measurement_commit": {"const": "005c64ebad6fb20ec958b61e2c98cb630152ee25"},
+        **dict.fromkeys(
+            (
+                "freeze_manifest_sha256",
+                "capture_state_sha256",
+                "binary_sha256",
+                "from_profile_sha256",
+                "rule_three_sha256",
+                "reduction_sha256",
+            ),
+            sha,
+        ),
+    }
+    protocol = schema["properties"]["provenance"]["properties"]["capture_protocol"]
+    protocol["required"].extend(("rtx4070_carry", "carried_over"))
+    protocol["properties"]["rtx4070_carry"] = {
+        "type": "object",
+        "properties": binding,
+        "required": list(binding),
+        "additionalProperties": False,
+    }
+    carried = protocol["properties"]["carried_over"]
+    carried.update(minItems=2, maxItems=2)
+    carried["items"]["required"].append("failed_rules")
+    carried["items"]["properties"]["failed_rules"] = {"const": [1, 2]}
+    mark = schema["$defs"]["MeasuredValue"]["properties"]["provisional"]
+    mark["required"].append("failed_rules")
+    mark["properties"].update(
+        reason={"const": "rules_one_two_failed"}, failed_rules={"const": [1, 2]}
+    )
+    return schema
+
+
 def validate_profile(
     profile: dict[str, Any],
     schema_path: Path | str | None = None,
 ) -> None:
     """Validate a GPU profile dict against the JSON Schema and semantic invariants."""
     schema = load_schema(schema_path)
+    provenance = profile.get("provenance") if isinstance(profile, dict) else None
+    if isinstance(provenance, dict):
+        protocol = provenance.get("capture_protocol")
+        if isinstance(protocol, dict) and "rtx4070_carry" in protocol:
+            schema = _rtx4070_carry_schema(schema)
     validator = Draft202012Validator(schema)
     schema_errors = sorted(validator.iter_errors(profile), key=lambda e: list(e.absolute_path))
     if schema_errors:

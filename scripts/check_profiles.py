@@ -101,6 +101,15 @@ def carried_errors(profile: dict[str, Any]) -> list[str]:
     `capture_protocol.carried_over` names, with its mode and source, that mode failed rule 3
     and every other mode passed, and every value of a carried field is provisional."""
     protocol = profile["provenance"].get("capture_protocol", {})
+    if "rtx4070_carry" in protocol:
+        sys.path.insert(0, str(ROOT / "microbench"))
+        from rtx4070_carry import verify_profile
+
+        try:
+            verify_profile(profile)
+        except (KeyError, OSError, ValueError) as exc:
+            return [str(exc)]
+        return []
     records = protocol.get("carried_over", [])
     marked = [(p, v) for p, _, v in measured_leaves(profile["measured"]) if "provisional" in v]
     if not marked and not records:

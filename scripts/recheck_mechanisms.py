@@ -633,6 +633,8 @@ def run(profiles):
     for name, path in profiles:
         text = Path(path).read_text()
         profile = json.loads(text)
+        if "rtx4070_carry" in profile["provenance"].get("capture_protocol", {}):
+            raise ValueError("use scripts/rtx4070_carry_checks.py for this profile")
         result["profiles"][name] = {
             "path": str(path),
             "revision": profile["provenance"].get("profile_revision"),

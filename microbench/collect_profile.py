@@ -468,7 +468,7 @@ def build_profile(
     l2_raw: dict[str, Any],
     cp_async_raw: dict[str, Any],
     latency_raw: dict[str, Any],
-    launch_raw: dict[str, Any],
+    launch_raw: dict[str, Any] | None,
     lat_curve_raw: dict[str, Any],
     l2_rescan_raw: dict[str, Any],
     mlp_raw: dict[str, Any],
@@ -480,7 +480,7 @@ def build_profile(
     serial_fill_raw: dict[str, Any],
     sync_loop_raw: dict[str, Any],
     gmem_issue_raw: dict[str, Any],
-    spill_lat_raw: dict[str, Any],
+    spill_lat_raw: dict[str, Any] | None,
     strided_mlp_raw: dict[str, Any],
     sfu_shfl_raw: dict[str, Any],
     mma_sf_raw: dict[str, Any],
@@ -490,7 +490,14 @@ def build_profile(
     sync_multicta_raw: dict[str, Any],
     sync_reconcile_raw: dict[str, Any],
     smi_samples: list[dict[str, Any]],
+    *,
+    carried_launch: dict[str, Any] | None = None,
+    carried_spill: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
+    if (launch_raw is None) == (carried_launch is None):
+        raise ValueError("provide exactly one source for launch")
+    if (spill_lat_raw is None) == (carried_spill is None):
+        raise ValueError("provide exactly one source for spill-latency")
     major = int(query["major"])
     minor = int(query["minor"])
     arch = f"sm_{major}{minor}"
@@ -712,33 +719,39 @@ def build_profile(
         locked=False,
         throttle_events=throttle_events,
     )
-    launch_oh_mv = make_measured(
-        launch_raw["device_launch_overhead_us_samples"],
-        unit="us",
-        method="cuda_graph_empty_kernel_device_overhead",
-        perturb_group=None,
-        clock_range=sm_range,
-        locked=False,
-        throttle_events=throttle_events,
-    )
-    host_launch_oh_mv = make_measured(
-        launch_raw["host_launch_overhead_us_samples"],
-        unit="us",
-        method="cuda_stream_empty_kernel_host_batch",
-        perturb_group=None,
-        clock_range=sm_range,
-        locked=False,
-        throttle_events=throttle_events,
-    )
-    per_cta_lat_mv = make_measured(
-        launch_raw["per_cta_launch_latency_ns_samples"],
-        unit="ns",
-        method="cuda_graph_empty_kernel_grid_slope",
-        perturb_group=None,
-        clock_range=sm_range,
-        locked=False,
-        throttle_events=throttle_events,
-    )
+    if launch_raw is not None:
+        launch_oh_mv = make_measured(
+            launch_raw["device_launch_overhead_us_samples"],
+            unit="us",
+            method="cuda_graph_empty_kernel_device_overhead",
+            perturb_group=None,
+            clock_range=sm_range,
+            locked=False,
+            throttle_events=throttle_events,
+        )
+        host_launch_oh_mv = make_measured(
+            launch_raw["host_launch_overhead_us_samples"],
+            unit="us",
+            method="cuda_stream_empty_kernel_host_batch",
+            perturb_group=None,
+            clock_range=sm_range,
+            locked=False,
+            throttle_events=throttle_events,
+        )
+        per_cta_lat_mv = make_measured(
+            launch_raw["per_cta_launch_latency_ns_samples"],
+            unit="ns",
+            method="cuda_graph_empty_kernel_grid_slope",
+            perturb_group=None,
+            clock_range=sm_range,
+            locked=False,
+            throttle_events=throttle_events,
+        )
+        carried_launch = {
+            "launch_overhead_us": launch_oh_mv,
+            "host_launch_overhead_us": host_launch_oh_mv,
+            "per_cta_launch_latency_ns": per_cta_lat_mv,
+        }
 
     # Build latency-vs-achieved-BW curves (DRAM & L2) for Little's Law concurrency model.
     def build_lat_curve(
@@ -1250,64 +1263,66 @@ def build_profile(
             }
         )
 
-    # extra_ns_vs_zero and ns_per_reload against the reload_count 0 point, per step and
-    # without the fixed cost of each launch.
-    spill_steps = spill_step_samples(spill_lat_raw)
-    spill_zero_med: dict[tuple[int, str], float] = {}
-    for pt, step_s in zip(spill_lat_raw["reload_latency_by_count"], spill_steps):
-        if int(pt["reload_count"]) == 0:
-            spill_zero_med[
-                (int(pt.get("frame_bytes_per_thread", 0)), str(pt["dependency_mode"]))
-            ] = float(statistics.median(step_s))
+    if spill_lat_raw is not None:
+        # extra_ns_vs_zero and ns_per_reload against the reload_count 0 point, per step and
+        # without the fixed cost of each launch.
+        spill_steps = spill_step_samples(spill_lat_raw)
+        spill_zero_med: dict[tuple[int, str], float] = {}
+        for pt, step_s in zip(spill_lat_raw["reload_latency_by_count"], spill_steps):
+            if int(pt["reload_count"]) == 0:
+                spill_zero_med[
+                    (int(pt.get("frame_bytes_per_thread", 0)), str(pt["dependency_mode"]))
+                ] = float(statistics.median(step_s))
 
-    reload_latency_by_count: list[dict[str, Any]] = []
-    for pt, step_s in zip(spill_lat_raw["reload_latency_by_count"], spill_steps):
-        regime = str(pt["regime"])
-        dep_mode = str(pt["dependency_mode"])
-        fb = int(pt.get("frame_bytes_per_thread", 0))
-        res_t = int(pt.get("resident_threads_per_sm", int(pt["num_warps"]) * 32))
-        rc = int(pt["reload_count"])
-        raw_s = [float(x) for x in pt["iter_time_ns_samples"]]
-        base_ns = spill_zero_med.get((fb, dep_mode), 0.0)
-        extra_s = [max(0.0, x - base_ns) for x in step_s]
-        per_r_s = [e / rc for e in extra_s] if rc > 0 else [0.0 for _ in extra_s]
-        p_grp = "spill_l1" if regime == "l1_hit" else "spill_l2"
-        entry: dict[str, Any] = {
-            "regime": regime,
-            "dependency_mode": dep_mode,
-            "num_warps": int(pt["num_warps"]),
-            "resident_threads_per_sm": res_t,
-            "frame_bytes_per_thread": fb,
-            "reload_count": rc,
-            "iter_time_ns": make_measured(
-                raw_s,
-                unit="ns",
-                method=f"cuda_spill_reload_uniform_{regime}_{dep_mode}",
-                perturb_group=p_grp,
-                clock_range=sm_range,
-                locked=False,
-                throttle_events=throttle_events,
-            ),
-            "extra_ns_vs_zero": make_measured(
-                extra_s,
-                unit="ns",
-                method=f"cuda_spill_reload_uniform_{regime}_{dep_mode}",
-                perturb_group=p_grp,
-                clock_range=sm_range,
-                locked=False,
-                throttle_events=throttle_events,
-            ),
-            "ns_per_reload": make_measured(
-                per_r_s,
-                unit="ns",
-                method=f"cuda_spill_reload_uniform_{regime}_{dep_mode}",
-                perturb_group=p_grp,
-                clock_range=sm_range,
-                locked=False,
-                throttle_events=throttle_events,
-            ),
-        }
-        reload_latency_by_count.append(entry)
+        reload_latency_by_count: list[dict[str, Any]] = []
+        for pt, step_s in zip(spill_lat_raw["reload_latency_by_count"], spill_steps):
+            regime = str(pt["regime"])
+            dep_mode = str(pt["dependency_mode"])
+            fb = int(pt.get("frame_bytes_per_thread", 0))
+            res_t = int(pt.get("resident_threads_per_sm", int(pt["num_warps"]) * 32))
+            rc = int(pt["reload_count"])
+            raw_s = [float(x) for x in pt["iter_time_ns_samples"]]
+            base_ns = spill_zero_med.get((fb, dep_mode), 0.0)
+            extra_s = [max(0.0, x - base_ns) for x in step_s]
+            per_r_s = [e / rc for e in extra_s] if rc > 0 else [0.0 for _ in extra_s]
+            p_grp = "spill_l1" if regime == "l1_hit" else "spill_l2"
+            entry: dict[str, Any] = {
+                "regime": regime,
+                "dependency_mode": dep_mode,
+                "num_warps": int(pt["num_warps"]),
+                "resident_threads_per_sm": res_t,
+                "frame_bytes_per_thread": fb,
+                "reload_count": rc,
+                "iter_time_ns": make_measured(
+                    raw_s,
+                    unit="ns",
+                    method=f"cuda_spill_reload_uniform_{regime}_{dep_mode}",
+                    perturb_group=p_grp,
+                    clock_range=sm_range,
+                    locked=False,
+                    throttle_events=throttle_events,
+                ),
+                "extra_ns_vs_zero": make_measured(
+                    extra_s,
+                    unit="ns",
+                    method=f"cuda_spill_reload_uniform_{regime}_{dep_mode}",
+                    perturb_group=p_grp,
+                    clock_range=sm_range,
+                    locked=False,
+                    throttle_events=throttle_events,
+                ),
+                "ns_per_reload": make_measured(
+                    per_r_s,
+                    unit="ns",
+                    method=f"cuda_spill_reload_uniform_{regime}_{dep_mode}",
+                    perturb_group=p_grp,
+                    clock_range=sm_range,
+                    locked=False,
+                    throttle_events=throttle_events,
+                ),
+            }
+            reload_latency_by_count.append(entry)
+        carried_spill = reload_latency_by_count
 
     dram_strided_mlp: list[dict[str, Any]] = []
     for pt in strided_mlp_raw["dram_bw_by_bytes_in_flight_strided"]:
@@ -1574,7 +1589,7 @@ def build_profile(
             "smem_latency_ns": smem_lat_mv,
             "gmem_load_issue_per_sm": gmem_load_issue_per_sm,
             "gmem_load_issue_controlled": gmem_load_issue_controlled,
-            "spill_reload_latency_by_count": reload_latency_by_count,
+            "spill_reload_latency_by_count": carried_spill,
             "l1_to_l2_spill_threshold_by_carveout": l1_to_l2_spill_threshold_by_carveout,
         }
     )
@@ -1728,11 +1743,7 @@ def build_profile(
                 ),
                 "l1_to_l2_spill_threshold_bytes_per_sm": l1_spill_thresh_mv,
             },
-            "overhead": {
-                "launch_overhead_us": launch_oh_mv,
-                "host_launch_overhead_us": host_launch_oh_mv,
-                "per_cta_launch_latency_ns": per_cta_lat_mv,
-            },
+            "overhead": carried_launch,
             "cta_dispatch": classify_dispatch(dispatch_raw),
         },
     }
