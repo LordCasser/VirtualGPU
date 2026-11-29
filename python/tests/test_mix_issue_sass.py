@@ -5,7 +5,7 @@ from dataclasses import replace
 
 import pytest
 
-from microbench.mix_issue_kernel import emit_kernel
+from microbench.mix_issue_kernel import emit_kernel, pack_warp_inputs
 from microbench.mix_issue_sass import (
     CHECKS,
     Insn,
@@ -20,6 +20,7 @@ from microbench.mix_issue_sass import (
     validate_pair_terminals,
 )
 from microbench.mix_issue_static import static_matrix
+from microbench.mix_issue_terminal import chain_order, prove_entry
 
 
 def instruction(pc, op, operands, pred=""):
@@ -85,82 +86,165 @@ def test_loop_compare_accepts_both_real_polarities_only():
     assert not condition_matches(finish_when_true, counter, "P0", exit_if_taken=True)
 
 
-def terminal_rows():
-    return [
-        instruction(0x00, "MOV", "R2, c[0x0][0x174]"),
-        instruction(0x10, "MOV", "R3, c[0x0][0x178]"),
-        instruction(0x20, "BAR.SYNC.DEFER_BLOCKING", "0x0"),
-        instruction(0x30, "CS2R", "R10, SR_CLOCKLO"),
-        instruction(0x40, "CS2R", "R12, SR_GLOBALTIMERLO"),
-        instruction(0x50, "FADD", "R4, R4, R41"),
-        instruction(0x60, "BRA", "0x50", "@P0"),
-        instruction(0x70, "SHF.L.W.U32", "R8, R2, 0x5, R2"),
-        instruction(0x80, "LOP3.LUT", "R8, R8, R4, RZ, 0x3c, !PT"),
-        instruction(0x90, "ISETP.LT.U32.AND", "P2, PT, R8, R3, PT"),
-        instruction(0xA0, "BRA", "0x100", "@P2"),
-        instruction(0xB0, "CS2R", "R16, SR_GLOBALTIMERLO"),
-        instruction(0xC0, "CS2R", "R18, SR_CLOCKLO"),
-        instruction(0xD0, "MOV", "R20, 0x0"),
-        instruction(0xE0, "BRA", "0x130"),
-        instruction(0xF0, "NOP", ""),
-        instruction(0x100, "CS2R", "R16, SR_GLOBALTIMERLO"),
-        instruction(0x110, "CS2R", "R18, SR_CLOCKLO"),
-        instruction(0x120, "MOV", "R20, 0x1"),
-        instruction(0x130, "STG.E.64", "[R40.64], R10"),
-        instruction(0x140, "STG.E.64", "[R40.64+0x08], R18"),
-        instruction(0x150, "STG.E.64", "[R40.64+0x10], R12"),
-        instruction(0x160, "STG.E.64", "[R40.64+0x18], R16"),
-        instruction(0x170, "STG.E", "[R40.64+0x24], R8"),
-        instruction(0x180, "STG.E", "[R40.64+0x28], R20"),
-        instruction(0x190, "EXIT", ""),
-    ]
+PARAMS = {
+    "sm_89": {
+        "input": ("c[0x0][0x160]", "c[0x0][0x164]"),
+        "output": ("c[0x0][0x168]", "c[0x0][0x16c]"),
+        "trip": "c[0x0][0x170]",
+    },
+    "sm_121": {
+        "input": ("c[0x0][0x380]", "c[0x0][0x384]"),
+        "output": ("c[0x0][0x388]", "c[0x0][0x38c]"),
+        "trip": "c[0x0][0x390]",
+    },
+}
 
 
-def terminal(rows):
+def terminal_rows(arch="sm_89", *, swapped=False, convergence=False, copy_op=None, call=False):
+    modern = arch == "sm_121"
+    input_slot = PARAMS[arch]["input"][0]
+    output_slot = PARAMS[arch]["output"][0]
+    descriptor = "desc[UR6]" if modern else ""
+    rows = []
+
+    def append(op, operand="", pred=""):
+        rows.append(instruction(len(rows) * 16, op, operand, pred))
+        return rows[-1].pc
+
+    append("S2R", "R60, SR_TID.X")
+    append("LDC.64" if modern else "ULDC.64", f"{'R46' if modern else 'UR46'}, {input_slot}")
+    append("IMAD.WIDE.U32", f"R46, R60, 0x30, {'R46' if modern else 'UR46'}")
+    append("LDG.E.64", f"R2, {descriptor}[R46.64+0x28]")
+    append("LDG.E", f"R4, {descriptor}[R46.64]")
+    append("MOV", f"R42, {PARAMS[arch]['trip']}")
+    append("BAR.SYNC.DEFER_BLOCKING", "0x0")
+    append("CS2R", "R10, SR_CLOCKLO")
+    append("CS2R", "R12, SR_GLOBALTIMERLO")
+    start = len(rows) * 16
+    for _ in range(8):
+        append("FADD", "R4, R4, R60")
+    append("IADD3", "R42, R42, -0x1, RZ")
+    append("ISETP.LT.AND", "P0, PT, RZ, R42, PT")
+    if call:
+        append("CALL.REL.NOINC", f"{(len(rows) + 2) * 16:#x}", "@!P0")
+    back = append("BRA", f"{start:#x}", "" if call else "@P0")
+    append("SHF.L.W.U32", "R8, R2, 0x5, R2")
+    append("LOP3.LUT", "R8, R8, R4, RZ, 0x3c, !PT")
+    append(
+        "ISETP.GT.U32.AND" if swapped else "ISETP.LT.U32.AND",
+        "P2, PT, R3, R8, PT" if swapped else "P2, PT, R8, R3, PT",
+    )
+    if convergence:
+        setup = append("BSSY.RECONVERGENT", "B0, 0x0") // 16
+    split = append("BRA", f"{(len(rows) + 5) * 16:#x}", "@P2")
+    append("CS2R", "R16, SR_GLOBALTIMERLO")
+    append("CS2R", "R18, SR_CLOCKLO")
+    append("MOV", "R20, 0x0")
+    append("BRA", f"{(len(rows) + 4) * 16:#x}")
+    append("CS2R", "R16, SR_GLOBALTIMERLO")
+    append("CS2R", "R18, SR_CLOCKLO")
+    append("MOV", "R20, 0x1")
+    if convergence:
+        here = append("BSYNC.RECONVERGENT", "B0")
+        rows[setup] = replace(rows[setup], args=f"B0, {here:#x}")
+    copy_op = copy_op or ("LDC.64" if modern else "ULDC.64")
+    pair = "R40" if copy_op == "LDC.64" else "UR40"
+    append(copy_op, f"{pair}, {output_slot}")
+    append("IMAD.WIDE.U32", f"R40, R60, 0x30, {pair}")
+    append("S2R", "R22, SR_VIRTUALSMID" if modern else "R22, SR_SMID")
+    append("STG.E.64", f"{descriptor}[R40.64], R10")
+    for offset, reg in [(8, 18), (16, 12), (24, 16)]:
+        append("STG.E.64", f"{descriptor}[R40.64+{offset:#x}], R{reg}")
+    for offset, reg in [(32, 22), (36, 8), (40, 20)]:
+        append("STG.E", f"{descriptor}[R40.64+{offset:#x}], R{reg}")
+    append("EXIT")
+    return rows, start, rows[back // 16], split
+
+
+def terminal(fixture, arch="sm_89"):
+    rows, start, back, _ = fixture
     return prove_terminal(
         rows,
-        0x50,
-        rows[6],
+        start,
+        back,
         {"R4": "chain:0"},
-        {"R4"},
-        {"salt": "c[0x0][0x174]", "threshold": "c[0x0][0x178]"},
+        {"R4", "R42"},
+        PARAMS[arch],
+        [{"opcode": "FADD", "initial": "R4", "final": "R4"}],
+        ["FADD"],
+        "R42",
     )
 
 
-def test_single_chain_determines_real_branch_and_separate_markers():
-    proof = terminal(terminal_rows())
-    assert proof["taken_markers"] == [0x100, 0x110]
-    assert proof["fallthrough_markers"] == [0xB0, 0xC0]
-
-
 @pytest.mark.parametrize(
-    ("index", "changes", "message"),
+    "arch,copy", [("sm_89", "ULDC.64"), ("sm_121", "LDC.64"), ("sm_121", "LDCU.64")]
+)
+@pytest.mark.parametrize("swapped", [False, True])
+def test_terminal_semantic_forms_preserve_control_and_values(arch, copy, swapped):
+    proof = terminal(terminal_rows(arch, swapped=swapped, convergence=True, copy_op=copy), arch)
+    assert not set(proof["taken_markers"]) & set(proof["fallthrough_markers"])
+    assert proof["native_taken_tag"] == 1
+    assert proof["convergence"] is True
+
+
+def test_all_lanes_in_a_warp_receive_the_same_distinct_input_fields():
+    records = (range(12), range(12, 24))
+    data = pack_warp_inputs(records)
+    assert len(data) == 64 * 48
+    for warp, words in enumerate(records):
+        for lane in range(32):
+            left = (warp * 32 + lane) * 48
+            assert (
+                tuple(
+                    int.from_bytes(data[left + off : left + off + 4], "little") for off in (40, 44)
+                )
+                == tuple(words)[-2:]
+            )
+
+
+@pytest.mark.parametrize("arch", ["sm_89", "sm_121"])
+@pytest.mark.parametrize(
+    "match,updates,reason",
     [
-        (8, {"args": "R8, R8, R5, RZ, 0x3c, !PT"}, "unverified terminal fold"),
-        (9, {"args": "P2, PT, R3, R3, PT"}, "every final chain"),
-        (10, {"pred": ""}, "wrong predicate"),
-        (10, {"args": "0xb0"}, "two distinct"),
-        (11, {"args": "R16, SR_CLOCKLO"}, "store before the path-specific end markers"),
-        (13, {"args": "R20, 0x1"}, "publish its own clocks"),
+        ("R8, R8, R4", {"args": "R8, R8, R4, RZ, 0xf0, !PT"}, "omits, cancels"),
+        ("R8, R8, R4", {"args": "R8, R8, R4, R4, 0x96, !PT"}, "omits, cancels"),
+        ("R8, R8, R4", {"args": "R8, R8, R4, 0xffffffff, 0x96, !PT"}, "omits, cancels"),
+        ("R8, R8, R4", {"pred": "@P5"}, "predicated"),
+        ("P2, PT, R8", {"args": "P2, PT, R8, c[0x0][0x178], PT"}, "independent same-record"),
+        ("P2, PT, R8", {"op": "ISETP.LE.U32.AND"}, "independent same-record"),
+        ("+0x28]", {"args": "R2, [R46.64+0x24]"}, "terminal rotate"),
+        ("B0, 0x", {"args": "B0, 0x20"}, "wrong convergence"),
+        ("R40.64+0x18", {"args": "[R40.64+0x10], R16"}, "overlapping output"),
+        ("R40.64+0x18", {"args": "[R40.64+0x18], R12"}, "stored offsets or values"),
+        ("R40.64+0x18", {"args": "[R46.64+0x18], R16"}, "output parameter"),
+        ("R20, 0x0", {"args": "R20, 0x1"}, "stored offsets or values"),
     ],
 )
-def test_wrong_terminal_dataflow_branch_and_clocks_are_rejected(index, changes, message):
-    rows = terminal_rows()
-    rows[index] = replace(rows[index], **changes)
-    with pytest.raises(ValueError, match=message):
-        terminal(rows)
+def test_terminal_mutation_rejects_unproved_behavior(arch, match, updates, reason):
+    fixture = terminal_rows(arch, convergence=True)
+    rows = fixture[0]
+    idx = next(i for i, row in enumerate(rows) if match in row.args)
+    rows[idx] = replace(rows[idx], **updates)
+    with pytest.raises(ValueError, match=reason):
+        terminal(fixture, arch)
 
 
-def test_early_join_cannot_share_native_marker_sites():
-    rows = terminal_rows()
-    # Resolve the tag differently on each arm, then join before the clocks.
-    rows[11] = instruction(0xB0, "MOV", "R20, 0x0")
-    rows[12] = instruction(0xC0, "BRA", "0x110")
-    rows[16] = instruction(0x100, "MOV", "R20, 0x1")
-    rows[17] = instruction(0x110, "CS2R", "R16, SR_GLOBALTIMERLO")
-    rows[18] = instruction(0x120, "CS2R", "R18, SR_CLOCKLO")
-    with pytest.raises(ValueError, match="share a native end marker"):
-        terminal(rows)
+@pytest.mark.parametrize("arch", ["sm_89", "sm_121"])
+def test_moving_clock_before_split_or_merging_both_markers_is_rejected(arch):
+    fixture = terminal_rows(arch)
+    rows, _, _, split = fixture
+    prefix = split // 16 - 2
+    old = rows[prefix]
+    rows[prefix] = replace(old, op="CS2R", args="R16, SR_GLOBALTIMERLO")
+    with pytest.raises(ValueError, match="before the real terminal"):
+        terminal(fixture, arch)
+    rows[prefix] = old
+    first = split // 16 + 1
+    rows[first] = instruction(rows[first].pc, "MOV", "R20, 0x0")
+    rows[first + 1] = instruction(rows[first + 1].pc, "BRA", rows[split // 16].args)
+    rows[first + 6] = replace(rows[first + 6], op="NOP", args="")
+    with pytest.raises(ValueError, match="share a native end marker|stored offsets or values"):
+        terminal(fixture, arch)
 
 
 def test_only_unequal_local_ratio_failures_allow_the_fallback():
@@ -222,36 +306,13 @@ def test_static_selection_stops_for_pure_or_unverifiable_even_after_an_unequal_f
 
 
 def synthetic_body(*, call=False):
-    rows = terminal_rows()
-    prelude, tail = rows[:5], rows[7:]
-    body = [instruction(0x50 + 16 * i, "FADD", "R4, R4, R41") for i in range(8)]
-    pc = 0xD0
-    body += [
-        instruction(pc, "IADD3", "R42, R42, -0x1, RZ"),
-        instruction(pc + 16, "ISETP.LT.AND", "P0, PT, RZ, R42, PT"),
-    ]
-    if call:
-        body += [
-            instruction(pc + 32, "CALL.REL.NOINC", f"{pc + 64:#x}", "@!P0"),
-            instruction(pc + 48, "BRA", "0x50"),
-        ]
-    else:
-        body.append(instruction(pc + 32, "BRA", "0x50", "@P0"))
-    shift = body[-1].pc + 16 - tail[0].pc
-    shifted = [
-        replace(
-            r,
-            pc=r.pc + shift,
-            args=f"{int(r.args, 16) + shift:#x}" if r.op == "BRA" else r.args,
-        )
-        for r in tail
-    ]
-    return prelude + body + shifted
+    return terminal_rows("sm_89" if call else "sm_121", call=call)[0]
 
 
 def printable(rows, resources):
     body = "\n".join(
-        f"/*{r.pc:04x}*/ {r.pred} {r.op} {r.args} ; /* 0x1234 */\n/* 0x5678 */" for r in rows
+        f"/*{r.pc:04x}*/ {r.pred} {r.op} {r.args} ; /* 0x0000000000001234 */\n/* 0x0000000000005678 */"
+        for r in rows
     )
     return f"Function synthetic:\n  {resources}\n\tFunction : synthetic\n{body}\n"
 
@@ -265,7 +326,7 @@ def inspect_fixture(rows, arch, resources="REG:40 STACK:0 LOCAL:0"):
         usage["synthetic"],
         spec,
         arch,
-        {"salt": "c[0x0][0x174]", "threshold": "c[0x0][0x178]"},
+        PARAMS["sm_89" if any(row.op.startswith("CALL") for row in rows) else arch],
     )
 
 
@@ -283,7 +344,8 @@ def test_disassembly_preserves_separate_errors_and_unverified_checks():
     rows = synthetic_body(call=True)
     call_index = next(i for i, r in enumerate(rows) if r.op.startswith("CALL"))
     rows[call_index] = replace(rows[call_index], pred="@P0")
-    rows[7] = replace(rows[7], args="R4, R4, RZ")
+    payload_index = next(i for i, r in enumerate(rows) if r.op == "FADD")
+    rows[payload_index] = replace(rows[payload_index], args="R4, R4, RZ")
     result = inspect_fixture(rows, "sm_121", resources="REG:40 STACK:16 LOCAL:4")
     assert len(result["errors"]) >= 4
     assert result["checks"]["counts"] == "passed"
@@ -301,23 +363,21 @@ def test_missing_back_edge_does_not_admit_other_checks():
     assert result["checks"]["raw"] == "unverified"
 
 
-def test_public_parameter_layout_requires_both_distinct_32_bit_ordinals():
-    fake = """  2 100 17c 0 4 PROGBITS 42 0 d3 .nv.constant0.synthetic
+def test_public_parameter_layout_binds_both_pointer_ordinals():
+    fake = """  2 100 174 0 4 PROGBITS 42 0 d3 .nv.constant0.synthetic
 
 .nv.info.synthetic
     Attribute: EIATTR_CBANK_PARAM_SIZE
     Format: EIFMT_HVAL
-    Value: 0x1c
+    Value: 0x14
     Value: Index : 0x0 Ordinal : 0x0 Offset : 0x0 Size : 0x8
     Value: Index : 0x0 Ordinal : 0x1 Offset : 0x8 Size : 0x8
     Value: Index : 0x0 Ordinal : 0x2 Offset : 0x10 Size : 0x4
-    Value: Index : 0x0 Ordinal : 0x3 Offset : 0x14 Size : 0x4
-    Value: Index : 0x0 Ordinal : 0x4 Offset : 0x18 Size : 0x4
 """
     assert parameter_locations(fake) == {
-        "synthetic": {"salt": "c[0x0][0x174]", "threshold": "c[0x0][0x178]"},
+        "synthetic": PARAMS["sm_89"],
     }
-    assert not parameter_locations(fake.replace("Offset : 0x18", "Offset : 0x14"))
+    assert not parameter_locations(fake.replace("Offset : 0x8", "Offset : 0x0"))
 
 
 def test_mismatching_terminal_bodies_fail_both_variants():
@@ -332,3 +392,79 @@ def test_mismatching_terminal_bodies_fail_both_variants():
     results["point_b512"]["terminal"]["fold"] = ["MOV"]
     validate_pair_terminals(variants, results)
     assert all(row["checks"]["terminal_pair"] == "failed" for row in results.values())
+
+
+@pytest.mark.parametrize("arch", ["sm_89", "sm_121"])
+@pytest.mark.parametrize("swapped", [False, True])
+def test_inverse_unsigned_compare_retains_registered_tag(arch, swapped):
+    fixture = terminal_rows(arch, swapped=swapped)
+    rows, _, _, split = fixture
+    cmp_idx = split // 16 - 1
+    rows[cmp_idx] = replace(rows[cmp_idx], op="ISETP.LE.U32.AND" if swapped else "ISETP.GE.U32.AND")
+    rows[split // 16] = replace(rows[split // 16], pred="@!P2")
+    assert terminal(fixture, arch)["native_taken_tag"] == 1
+
+
+@pytest.mark.parametrize("arch", ["sm_89", "sm_121"])
+@pytest.mark.parametrize(
+    "original,replacement,reason",
+    [
+        ("BAR.SYNC.DEFER_BLOCKING", ("MOV", "R3, 0x2"), "start markers"),
+        ("R42, c", ("MOV", "R42, 0x2"), "trip-count parameter"),
+        ("BAR.SYNC.DEFER_BLOCKING", ("STG.E", "[R46.64], R2"), "unsupported entry"),
+        ("R20, 0x0", ("MOV", "R17, 0x0"), "stored offsets or values"),
+        ("BSYNC.RECONVERGENT", ("BSYNC", "B1"), "wrong convergence"),
+        ("R20, 0x0", ("BSYNC", "B0"), "premature synchronization"),
+        ("P2, PT, R8", ("ISETP.LT.AND", "P2, PT, R8, R3, PT"), "unsupported instruction form"),
+    ],
+)
+def test_terminal_additional_storage_and_predicate_failures(arch, original, replacement, reason):
+    fixture = terminal_rows(arch, convergence=True)
+    rows = fixture[0]
+    i = next(i for i, row in enumerate(rows) if original == row.op or row.args.startswith(original))
+    rows[i] = replace(rows[i], op=replacement[0], args=replacement[1])
+    with pytest.raises(ValueError, match=reason):
+        terminal(fixture, arch)
+
+
+@pytest.mark.parametrize("arch", ["sm_89", "sm_121"])
+def test_threshold_clobbered_after_load_does_not_pass(arch):
+    fixture = terminal_rows(arch)
+    rows = fixture[0]
+    seed = next(i for i, row in enumerate(rows) if row.op == "LDG.E")
+    rows[seed] = replace(rows[seed], op="LDG.E.64", args=rows[seed].args.replace("R4,", "R3,"))
+    with pytest.raises(ValueError, match="unverified source-order|independent same-record"):
+        terminal(fixture, arch)
+
+
+@pytest.mark.parametrize("arch", ["sm_89", "sm_121"])
+def test_chain_order_uses_seed_ids_instead_of_native_schedule_order(arch):
+    rows, start, _, _ = terminal_rows(arch)
+    prelude = [row for row in rows if row.pc < start]
+    before_sync = next(i for i, row in enumerate(prelude) if row.op.startswith("BAR.SYNC"))
+    prelude.insert(before_sync, instruction(0, "LOP3.LUT", "R5, R4, 0x1, RZ, 0x3c, !PT"))
+    state, _, _ = prove_entry(prelude, PARAMS[arch])
+    chains = [
+        {"opcode": "FADD", "initial": "R5", "final": "R5"},
+        {"opcode": "FADD", "initial": "R4", "final": "R4"},
+    ]
+    finals = {"R5": "native-first", "R4": "native-second"}
+    assert chain_order(state, finals, chains, ["FADD"])[0] == ("native-second", "native-first")
+    prelude[before_sync] = replace(prelude[before_sync], args="R5, R4, 0x2, RZ, 0x3c, !PT")
+    state, _, _ = prove_entry(prelude, PARAMS[arch])
+    with pytest.raises(ValueError, match="registered contiguous"):
+        chain_order(state, finals, chains, ["FADD"])
+
+
+@pytest.mark.parametrize("arch", ["sm_89", "sm_121"])
+def test_loading_threshold_after_first_start_marker_is_rejected(arch):
+    fixture = terminal_rows(arch)
+    rows = fixture[0]
+    load = next(i for i, row in enumerate(rows) if row.op == "LDG.E.64")
+    clock = next(i for i, row in enumerate(rows) if row.op == "CS2R")
+    late, moved = rows[load], rows[clock]
+    rows[load] = instruction(late.pc, "NOP", "")
+    rows[clock] = replace(late, pc=moved.pc)
+    rows.insert(clock, moved)
+    with pytest.raises(ValueError, match="unsupported entry instruction"):
+        terminal(fixture, arch)

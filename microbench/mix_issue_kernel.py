@@ -8,6 +8,7 @@ because volatile PTX does not guarantee the native instruction sequence.
 from __future__ import annotations
 
 import re
+import struct
 
 from microbench.mix_issue_points import BODY_SIZES, FP_OPCODES
 
@@ -20,6 +21,7 @@ OPERANDS = {
 }
 
 CUDA_HEADER = """#include <cuda_runtime.h>
+#include <stddef.h>
 #include <stdint.h>
 
 namespace mix_issue {
@@ -31,7 +33,11 @@ struct Sample {
 struct Inputs {
   uint32_t fp_seed, int_seed;
   uint32_t ffma_mul, ffma_add, fadd, fmul, iadd_a, iadd_b, lop_a, lop_b;
+  uint32_t terminal_salt, terminal_threshold;
 };
+static_assert(sizeof(Inputs) == 48 && sizeof(Sample) == 48);
+static_assert(offsetof(Inputs, terminal_salt) == 40);
+static_assert(offsetof(Inputs, terminal_threshold) == 44);
 }
 """
 
@@ -42,6 +48,11 @@ INPUT_FIELDS = {
     "IADD3": ("iadd_a", "iadd_b"),
     "LOP3": ("lop_a", "lop_b"),
 }
+
+
+def pack_warp_inputs(records):
+    """Pack one 12-word input record per warp, replicated in all 32 lanes."""
+    return b"".join(struct.pack("<12I", *words) * 32 for words in records)
 
 
 def emit_kernel(name, recipe):
@@ -137,7 +148,7 @@ def emit_kernel(name, recipe):
             '"=r"(s.path_tag)',
         ]
     )
-    inputs = ['"r"(trip_count)', '"r"(terminal_salt)', '"r"(terminal_threshold)']
+    inputs = ['"r"(trip_count)', '"r"(salt)', '"r"(threshold)']
     for opcode in opcodes:
         for field in INPUT_FIELDS[opcode]:
             operands = f"__uint_as_float(in.{field})" if opcode in FP_OPCODES else f"in.{field}"
@@ -145,10 +156,11 @@ def emit_kernel(name, recipe):
 
     lines = [
         f'extern "C" __global__ void {name}(',
-        "    const mix_issue::Inputs* inputs, mix_issue::Sample* output, int trip_count,",
-        "    uint32_t terminal_salt, uint32_t terminal_threshold) {",
+        "    const mix_issue::Inputs* __restrict__ inputs,",
+        "    mix_issue::Sample* __restrict__ output, int trip_count) {",
         "  const auto tid = blockIdx.x * blockDim.x + threadIdx.x;",
-        "  const auto in = inputs[tid];",
+        "  const auto record = inputs + tid;",
+        "  const auto in = *record;",
     ]
     for var, opcode, seed, chain in variables:
         if opcode in FP_OPCODES:
@@ -156,7 +168,16 @@ def emit_kernel(name, recipe):
             lines.append(f"  float {var} = __uint_as_float(in.{seed} ^ {chain}u);")
         else:
             lines.append(f"  uint32_t {var} = in.{seed} ^ {chain}u;")
-    lines.extend(["  mix_issue::Sample s;", "  __syncthreads();", "  asm volatile("])
+    lines.extend(
+        [
+            "  uint32_t salt, threshold;",
+            '  asm volatile("ld.global.v2.u32 {%0, %1}, [%2+40];"',
+            '               : "=r"(salt), "=r"(threshold) : "l"(record) : "memory");',
+            "  mix_issue::Sample s;",
+            "  __syncthreads();",
+            "  asm volatile(",
+        ]
+    )
     lines.extend(f'      "{item}\\n\\t"' for item in ptx)
     lines.extend(
         [

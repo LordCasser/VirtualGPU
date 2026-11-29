@@ -11,11 +11,11 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from microbench.mix_issue_static import static_matrix
+from microbench.mix_issue_terminal import prove_terminal
 
 TARGETS = ("sm_89", "sm_121")
 RAW_OPS = {"FFMA": 3, "FMUL": 2, "FADD": 2, "IADD3": 3, "LOP3.LUT": 3}
 REG = re.compile(r"U?R\d+")
-TIMER = {"SR_CLOCKLO", "SR_GLOBALTIMERLO"}
 CHECKS = (
     "resources",
     "loop",
@@ -31,7 +31,7 @@ CHECKS = (
 
 INSTRUCTION = re.compile(
     r"^\s*/\*([0-9a-f]+)\*/\s+(?:(@!?U?P\d+)\s+)?"
-    r"([A-Z][A-Z0-9.]*)\s*([^;\n]*);\s*/\*\s*(0x[0-9a-f]+)\s*\*/\s*\n"
+    r"([A-Z][A-Z0-9._]*)\s*([^;\n]*);\s*/\*\s*(0x[0-9a-f]+)\s*\*/\s*\n"
     r"\s*/\*\s*(0x[0-9a-f]+)\s*\*/",
     re.M,
 )
@@ -64,7 +64,13 @@ def parse(text):
             for pc, pred, op, args, lo, hi in INSTRUCTION.findall(body)
         ]
         expected = len(re.findall(r"^\s*/\*[0-9a-f]+\*/", body, flags=re.M))
-        if len(parsed) != expected:
+        addresses = [row.pc for row in parsed]
+        if (
+            name in result
+            or len(parsed) != expected
+            or addresses != sorted(set(addresses))
+            or any(row.pc % 16 or len(row.lo) != 18 or len(row.hi) != 18 for row in parsed)
+        ):
             malformed.add(name)
         result[name] = parsed
     resources = dict(re.findall(r"^\s*Function (\w+):\s*\n\s*(REG:[^\n]+)$", text, flags=re.M))
@@ -148,6 +154,7 @@ def prove_chains(payload, spec):
     writes = {dst for dst, _ in operands}
     last = {dst: i for i, (dst, _) in enumerate(operands)}
     parents = []
+    recurrence_registers = []
     for i, (dest, sources) in enumerate(operands):
         state = [r for r in sources if r in writes]
         if len(state) != 1 or len(set(sources)) != len(sources):
@@ -158,6 +165,7 @@ def prove_chains(payload, spec):
         if payload[i].op != payload[parent].op:
             raise ValueError("cross-opcode RAW edge")
         parents.append(parent)
+        recurrence_registers.append(state[0])
         last[dest] = i
     if len(set(parents)) != len(payload):
         raise ValueError("recurrences fork or overwrite another live chain")
@@ -181,7 +189,14 @@ def prove_chains(payload, spec):
         if final_register in finals:
             raise ValueError("two final accumulators share a register")
         finals[final_register] = f"chain:{len(chains)}"
-        chains.append({"opcode": op, "final": final_register, "indices": chain})
+        chains.append(
+            {
+                "opcode": op,
+                "final": final_register,
+                "initial": recurrence_registers[min(chain)],
+                "indices": chain,
+            }
+        )
     if Counter(c["opcode"] for c in chains) != Counter(
         {
             op: spec["chains"] * part // sum(spec["ratio"])
@@ -203,232 +218,6 @@ def prove_local_ratio(payload, spec):
         for op, part in zip(spec["opcodes"], spec["ratio"], strict=True)
     }
     return actual, [i for i, block in enumerate(actual) if block != expected_block]
-
-
-def clock(insn):
-    return insn.op == "CS2R" and insn.operands[-1] in TIMER
-
-
-def constant(operand):
-    if operand in ("RZ", "URZ"):
-        return (0,)
-    if re.fullmatch(r"0x[0-9a-f]+", operand):
-        return (int(operand, 16),)
-    return ()
-
-
-def move_source(insn):
-    args = insn.operands
-    if insn.op in ("MOV", "UMOV", "LDC", "LDCU") and len(args) == 2:
-        return args[1]
-    if insn.op == "IMAD.MOV.U32" and len(args) == 4 and args[1:3] == ["RZ", "RZ"]:
-        return args[3]
-    return None
-
-
-def preloop_inputs(rows, written, salt, threshold):
-    """Track the two independently identified kernel-parameter locations."""
-    known = {salt: ("salt",), threshold: ("threshold",)}
-    started = False
-    for row in rows:
-        args = row.operands
-        if not REG.fullmatch(args[0]):
-            continue
-        if row.pred:
-            known.pop(args[0], None)
-        elif (source := move_source(row)) is not None:
-            value = known.get(source, constant(source))
-            if started and source in (salt, threshold):
-                value = ()
-            known[args[0]] = value
-        elif clock(row):
-            started = True
-            pair = int(args[0][1:])
-            marker = "start_ns" if args[-1] == "SR_GLOBALTIMERLO" else "start_cycles"
-            known[args[0]] = (marker,)
-            known[f"R{pair + 1}"] = (marker + "_hi",)
-        else:
-            known.pop(args[0], None)
-    return {reg: value for reg, value in known.items() if REG.fullmatch(reg) and reg not in written}
-
-
-def fold_step(insn, data):
-    args = insn.operands
-    if insn.pred or not REG.fullmatch(args[0]):
-        raise ValueError("unexpected predicate or write in terminal fold")
-    if (src := move_source(insn)) is not None:
-        data[args[0]] = data.get(src, constant(src))
-        return
-    if insn.op.startswith(("SHF.L.W", "SHF.R.W")) and len(args) == 4:
-        _, src, shift, high = args
-        expected = "0x5" if insn.op.startswith("SHF.L") else "0x1b"
-        value = data.get(src, ())
-        if src != high or shift != expected or not value or value[0] != "salt":
-            raise ValueError("terminal hash must rotate its live state by five")
-        data[args[0]] = (*value, "rotate")
-        return
-    if insn.op == "LOP3.LUT" and len(args) == 6 and args[-1] == "!PT":
-        # The public LUT truth table defines 0x3c/0x5a/0x66 as two-input XOR.
-        indices = {"0x3c": (1, 2), "0x5a": (1, 3), "0x66": (2, 3)}.get(args[-2])
-        if indices is not None:
-            left, right = (data.get(args[i], ()) for i in indices)
-            if right and right[0] == "salt":
-                left, right = right, left
-            if left and left[-1] == "rotate" and len(right) == 1 and isinstance(right[0], str):
-                if right[0].startswith("chain:") and right[0] not in left:
-                    data[args[0]] = (*left[:-1], right[0])
-                    return
-    raise ValueError("unverified terminal fold instruction")
-
-
-def marker_path(rows, first, data, checksum, label):
-    markers = []
-    marker_addresses = []
-    observed = {}
-    record_base = None
-    trace = []
-    seen = set()
-    pc = first
-    while pc in rows and pc not in seen:
-        insn = rows[pc]
-        seen.add(pc)
-        args = insn.operands
-        trace.append(insn.op)
-        if insn.pred:
-            raise ValueError("predicated instruction obscures terminal marker path")
-        if insn.op == "BRA":
-            pc = branch_target(insn)
-            continue
-        if insn.op == "EXIT":
-            break
-        if clock(insn):
-            timer = "ns" if args[-1] == "SR_GLOBALTIMERLO" else "cycles"
-            markers.append(timer)
-            marker_addresses.append(insn.pc)
-            register = int(args[0][1:])
-            data[args[0]] = (timer,)
-            data[f"R{register + 1}"] = (timer + "_hi",)
-        elif (source := move_source(insn)) is not None:
-            data[args[0]] = data.get(source, constant(source))
-        elif insn.op.startswith("STG.E"):
-            if markers != ["ns", "cycles"]:
-                raise ValueError("store before the path-specific end markers")
-            address = re.fullmatch(
-                r"((?:desc\[UR\d+\])?\[R\d+(?:\.64)?)(?:\+(0x[0-9a-f]+))?\]", args[0]
-            )
-            if address is None or not re.fullmatch(r"R(?:Z|\d+)", args[1]):
-                raise ValueError("unverified terminal output store")
-            if record_base is None:
-                record_base = address[1]
-            elif record_base != address[1]:
-                raise ValueError("terminal stores use multiple record bases")
-            offset = int(address[2], 16) if address[2] else 0
-            count = {"STG.E": 1, "STG.E.64": 2, "STG.E.128": 4}.get(insn.op)
-            if count is None:
-                raise ValueError("unsupported output store width")
-            for word in range(count):
-                value = (0,) if args[1] == "RZ" else data.get(f"R{int(args[1][1:]) + word}", ())
-                observed[offset + word * 4] = value
-        elif insn.op in ("S2R", "NOP"):
-            if REG.fullmatch(args[0]):
-                data.pop(args[0], None)
-        elif len(markers) == 2 and REG.fullmatch(args[0]) and insn.op == "IADD3":
-            data.pop(args[0], None)
-        elif (
-            len(markers) == 2 and re.fullmatch(r"R\d+", args[0]) and insn.op.startswith("IMAD.WIDE")
-        ):
-            data.pop(args[0], None)
-            data.pop(f"R{int(args[0][1:]) + 1}", None)
-        else:
-            raise ValueError("unknown instruction on an end-marker path")
-        pc += 16
-    else:
-        raise ValueError("terminal path does not reach EXIT")
-    if markers != ["ns", "cycles"] or any(
-        observed.get(offset) != value
-        for offset, value in {
-            0x00: ("start_cycles",),
-            0x04: ("start_cycles_hi",),
-            0x08: ("cycles",),
-            0x0C: ("cycles_hi",),
-            0x18: ("ns",),
-            0x1C: ("ns_hi",),
-            0x10: ("start_ns",),
-            0x14: ("start_ns_hi",),
-            0x24: checksum,
-            0x28: (label,),
-        }.items()
-    ):
-        raise ValueError("terminal path does not publish its own clocks, checksum and tag")
-    return trace, marker_addresses
-
-
-def prove_terminal(rows, start, back, currents, written, parameters):
-    before = [r for r in rows if r.pc < start]
-    starts = [r for r in before if clock(r)]
-    if [r.operands[-1] for r in starts] != ["SR_CLOCKLO", "SR_GLOBALTIMERLO"] or not any(
-        r.op.startswith("BAR.SYNC") and r.pc < starts[0].pc for r in before
-    ):
-        raise ValueError("start timers do not bracket the payload")
-    if any(r.op.startswith(("BRA", "CALL", "EXIT")) for r in before):
-        raise ValueError("unverified path into the repeated body")
-    data = preloop_inputs(before, written, parameters["salt"], parameters["threshold"])
-    data.update({reg: (chain,) for reg, chain in currents.items()})
-    terminal = {r.pc: r for r in rows if r.pc > back.pc}
-    prefix = []
-    compare = None
-    branch = None
-    for r in terminal.values():
-        if r.op == "NOP":
-            prefix.append(r.op)
-        elif re.fullmatch(r"U?ISETP\.(LT|GE)\.U32\.AND", r.op):
-            if compare is not None or r.pred:
-                raise ValueError("multiple or predicated terminal comparisons")
-            compare = r
-        elif r.op in ("BRA", "BRA.U"):
-            branch = r
-            break
-        elif compare is None:
-            fold_step(r, data)
-            prefix.append(r.op)
-        else:
-            raise ValueError("unverified work between predicate and terminal branch")
-    if compare is None or branch is None:
-        raise ValueError("missing real terminal conditional branch")
-    p, unused, left, right, carry = compare.operands
-    if (unused, carry) not in (("PT", "PT"), ("UPT", "UPT")):
-        raise ValueError("terminal predicate has an extra carry or condition")
-    checksum = data.get(left, ())
-    if (
-        not checksum
-        or checksum[0] != "salt"
-        or set(checksum[1:]) != set(currents.values())
-        or not REG.fullmatch(right)
-        or data.get(right) != ("threshold",)
-    ):
-        raise ValueError("predicate does not depend on every final chain and independent threshold")
-    choice = guard(branch)
-    if choice.lstrip("!") != p or not re.fullmatch(r"!?U?P\d+", choice):
-        raise ValueError("terminal branch uses the wrong predicate")
-    taken = branch_target(branch)
-    if taken not in terminal or taken <= branch.pc or taken == branch.pc + 16:
-        raise ValueError("no two distinct real end-marker paths")
-    taken_tag = int((".LT." in compare.op) != choice.startswith("!"))
-    taken_ops, taken_markers = marker_path(terminal, taken, data.copy(), checksum, taken_tag)
-    fallthrough_ops, fallthrough_markers = marker_path(
-        terminal, branch.pc + 16, data.copy(), checksum, 1 - taken_tag
-    )
-    if set(taken_markers) & set(fallthrough_markers):
-        raise ValueError("the two branches share a native end marker")
-    return {
-        "fold": prefix,
-        "comparison": compare.op,
-        "branch": branch.op,
-        "taken": taken_ops,
-        "taken_markers": taken_markers,
-        "fallthrough": fallthrough_ops,
-        "fallthrough_markers": fallthrough_markers,
-    }
 
 
 def inspect_body(rows, resources, spec, arch, parameters):
@@ -540,7 +329,17 @@ def inspect_body(rows, resources, spec, arch, parameters):
     try:
         if parameters is None:
             raise ValueError("unverified runtime kernel parameter locations")
-        receipt["terminal"] = prove_terminal(rows, start, back, currents, written, parameters)
+        receipt["terminal"] = prove_terminal(
+            rows,
+            start,
+            back,
+            currents,
+            written,
+            parameters,
+            receipt["raw_chains"],
+            spec["opcodes"],
+            counters[0].operands[0] if len(counters) == 1 else None,
+        )
         checks["terminal"] = "passed"
     except ValueError as error:
         errors.append(str(error))
@@ -555,7 +354,16 @@ def validate_pair_terminals(variants, results):
         a, b = (results[key].get("terminal") for key in (name, partner))
         if a is None or b is None:
             continue
-        keys = ("fold", "comparison", "branch", "taken", "fallthrough")
+        keys = (
+            "fold",
+            "comparison",
+            "branch",
+            "taken",
+            "fallthrough",
+            "convergence",
+            "output",
+            "native_prefix",
+        )
         same = all(a[key] == b[key] for key in keys)
         for key in (name, partner):
             results[key]["checks"]["terminal_pair"] = "passed" if same else "failed"
@@ -615,20 +423,17 @@ def parameter_locations(text):
             info,
         )
         offsets = {int(i, 16): (int(off, 16), int(size, 16)) for i, off, size in entries}
-        if (
-            len(area) != 1
-            or len(entries) != 5
-            or offsets != {0: (0, 8), 1: (8, 8), 2: (16, 4), 3: (20, 4), 4: (24, 4)}
-        ):
+        if len(area) != 1 or len(entries) != 3 or offsets != {0: (0, 8), 1: (8, 8), 2: (16, 4)}:
             continue
         area_bytes = int(area[0], 16)
         base = constant_sizes.get(name, 0) - area_bytes
-        if area_bytes < 28 or base <= 0 or base % 8:
+        if area_bytes < 20 or base <= 0 or base % 8:
             continue
         result[name] = {
-            "salt": f"c[0x0][0x{base + offsets[3][0]:x}]",
-            "threshold": f"c[0x0][0x{base + offsets[4][0]:x}]",
+            root: tuple(f"c[0x0][0x{base + off + word:x}]" for word in (0, 4))
+            for root, off in (("input", 0), ("output", 8))
         }
+        result[name]["trip"] = f"c[0x0][0x{base + 16:x}]"
     return result
 
 
