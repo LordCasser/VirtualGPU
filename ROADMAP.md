@@ -77,7 +77,7 @@ Fix what made v0.2 miss on the RTX 4070 and GB10, and fix the profiles we alread
 - [x] Spill reloads cost latency on the critical path, using `spill_reload_latency_by_count`
 - [x] Spill traffic moves from L1 to L2 as a step at the L1 capacity for the chosen carveout (`l1_to_l2_spill_threshold_by_carveout`)
 - [x] Static per-loop counts of local loads from offline SASS for the two causal attention loops ([S1](docs/results/analysis/v0.3-local-load-s1.md))
-- [ ] Dynamic count of local loads per iteration, so the two causal attention loops are not summed into one spill figure: check the S1 counts against executed counts with the RTX 4070 counters, then put the adopted count in the core once the spill decision is scored
+- [ ] Dynamic count of local loads per iteration, so the two causal attention loops are not summed into one spill figure: check the S1 counts against executed counts with the RTX 4070 counters and report the adopted count; since the spill decision is not decided, the core keeps its static count for v0.3
 - [x] Split the static spill figure of causal attention between its two loops (`spill_loop_count`)
 - [ ] Capture `microbench.spill_counters` on the RTX 4070 and check the loop split with `scripts/posthoc_spill_split.py`
 - [x] Do not charge local memory bandwidth on a phase's chain on top of the measured reload latency (#15)
@@ -89,7 +89,7 @@ Fix what made v0.2 miss on the RTX 4070 and GB10, and fix the profiles we alread
 - [x] Report the spill decision: both GPUs failed `spill-latency`, so it is not run on either and the verdict is not decided (#21, #27, [registration](docs/results/analysis/v0.3-spill-decision-registration.md))
 - [x] Size the spill frames' L1 footprint by the CTAs an SM actually holds, not full residency (`simulate` in `sim.rs`), which overcharges grids under one wave such as the one-CTA-per-SM `spill-latency` kernel
 - [ ] Re-check the spill frame footprint on the qualified 0.23.0 profiles with `scripts/recheck_mechanisms.py` ([v0.3-mechanism-recheck-baseline.md](docs/results/analysis/v0.3-mechanism-recheck-baseline.md))
-- [ ] Find out why `spill-latency` frames stay in L1 past the pointer-chase L1 cliff on GB10 (512 B frames at 96 to 160 KiB per SM, [carveout probe](docs/results/analysis/v0.3-gb10-carveout-probe-reregistration.md)), before the L1 to L2 step for spill frames is changed; after the spill decision is scored (#21)
+- [ ] Find out why `spill-latency` frames stay in L1 past the pointer-chase L1 cliff on GB10 (512 B frames at 96 to 160 KiB per SM, [carveout probe](docs/results/analysis/v0.3-gb10-carveout-probe-reregistration.md)), registered and reported as descriptive only, with no core, profile or lookup change; the spill decision closed as not decided (#21, #27)
 - [x] Re-run miss merging under the round-trip port floor: since `e51f8ef` the `l2_merge_by_sharing` error grew from 4.8% to 12.2% (RTX 4070) and 4.6% to 8.8% (GB10), most at fewer CTAs than SMs; confirm on the 0.23.0 GB10 profile with `scripts/recheck_mechanisms.py` before registering a fix ([v0.3-mechanism-recheck-baseline.md](docs/results/analysis/v0.3-mechanism-recheck-baseline.md)). Fixed by streaming only fetched bytes behind the DRAM latency (F3, [registration](docs/results/analysis/v0.3-port-floor-merge-registration.md))
 - [ ] Re-run the F3 port floor criteria on the qualified RTX 4070 0.23.0 profile
 - [x] Capture `microbench.spill_counters` on the RTX 3070 as a first post-hoc look at static against dynamic local loads
