@@ -21,6 +21,8 @@ use crate::profile::Profile;
 use serde_json::Value;
 use std::collections::BTreeMap;
 
+const BARRIER_CURVE: &str = "barrier_step_ns";
+
 #[derive(Debug, Clone)]
 pub struct Draw {
     pub id: u32,
@@ -85,7 +87,9 @@ fn visit(v: &mut Value, path: &str, curve: Option<&str>, f: &mut impl FnMut(&str
     match v {
         Value::Object(map) => {
             for (k, child) in map.iter_mut() {
-                visit(child, &format!("{path}.{k}"), curve, f);
+                if path != "measured.pipeline" || k != BARRIER_CURVE {
+                    visit(child, &format!("{path}.{k}"), curve, f);
+                }
             }
         }
         Value::Array(items) => {
@@ -113,7 +117,16 @@ pub fn draws(profile_json: &str, n: usize, seed: u64) -> Result<Vec<Draw>, serde
         d.1 = d.1.max(u);
     });
     let discrete = dims.len();
-    let total = discrete + 3; // eviction mode, cross-wave reuse, assumed spill scale
+    // The barrier curve has its own dimension after the three existing
+    // discrete choices, even when its metadata names another group.
+    let barrier = measured.pointer_mut("/pipeline/barrier_step_ns");
+    let total = discrete + 3 + usize::from(barrier.is_some());
+    let mut barrier_u = 0.0_f64;
+    if let Some(curve) = barrier {
+        visit(curve, BARRIER_CURVE, None, &mut |_, mv| {
+            barrier_u = barrier_u.max(mv["rel_uncertainty"].as_f64().unwrap_or(0.0));
+        });
+    }
 
     let mut rng = Rng(seed);
     let samples = latin_hypercube(n, total, &mut rng);
@@ -131,6 +144,13 @@ pub fn draws(profile_json: &str, n: usize, seed: u64) -> Result<Vec<Draw>, serde
             let value = mv["value"].as_f64().unwrap_or(0.0) * scale;
             mv["value"] = Value::from(value);
         });
+        if let Some(curve) = v.pointer_mut("/measured/pipeline/barrier_step_ns") {
+            let scale = 1.0 + barrier_u * (2.0 * x[discrete + 3] - 1.0);
+            visit(curve, BARRIER_CURVE, None, &mut |_, mv| {
+                let value = mv["value"].as_f64().unwrap_or(0.0) * scale;
+                mv["value"] = Value::from(value);
+            });
+        }
         out.push(Draw {
             id: i as u32 + 1,
             profile: serde_json::from_value(v)?,
@@ -269,5 +289,54 @@ mod tests {
                 assert!((p.bw_gbps.value - q.bw_gbps.value).abs() < 1e-12);
             }
         }
+    }
+
+    #[test]
+    fn barrier_curve_leaves_all_existing_draws_unchanged_even_with_group_metadata() {
+        let mut profile: Value = serde_json::from_str(PROFILE).unwrap();
+        let rate = &mut profile["measured"]["memory"]["dram_bw_read_gbps"];
+        rate["perturb_group"] = Value::from("shared-with-barrier");
+        rate["rel_uncertainty"] = Value::from(0.02);
+        let reference = draws(&profile.to_string(), 32, 17).unwrap();
+        profile["measured"]["pipeline"]["barrier_step_ns"] = serde_json::json!([
+            {"num_warps": 4, "overhead_ns": {"value": 8.0, "rel_uncertainty": 0.10}},
+            {"num_warps": 8, "overhead_ns": {"value": 12.0, "rel_uncertainty": 0.20}}
+        ]);
+        let independent = draws(&profile.to_string(), 32, 17).unwrap();
+        profile["measured"]["pipeline"]["barrier_step_ns"][0]["overhead_ns"]["perturb_group"] =
+            Value::from("shared-with-barrier");
+        let grouped = draws(&profile.to_string(), 32, 17).unwrap();
+
+        let mut varied = false;
+        for ((original, mut plain), mut annotated) in reference.iter().zip(independent).zip(grouped)
+        {
+            let plain_curve = std::mem::take(&mut plain.profile.measured.pipeline.barrier_step_ns);
+            let annotated_curve =
+                std::mem::take(&mut annotated.profile.measured.pipeline.barrier_step_ns);
+            for (a, b) in plain_curve.iter().zip(&annotated_curve) {
+                assert_eq!(a.overhead_ns.value.to_bits(), b.overhead_ns.value.to_bits());
+            }
+            let ratio = plain_curve[0].overhead_ns.value / 8.0;
+            assert!((ratio - plain_curve[1].overhead_ns.value / 12.0).abs() < 1e-15);
+            if original.id == 0 {
+                assert_eq!(ratio, 1.0);
+            }
+            varied |= ratio != 1.0;
+            for candidate in [plain, annotated] {
+                // The typed profile's scalar Debug representation round trips
+                // each f64 exactly, including signed zero.
+                assert!(
+                    format!("{:?}", original.profile) == format!("{:?}", candidate.profile),
+                    "profile values changed at draw {}",
+                    original.id
+                );
+                assert_eq!(original.l2, candidate.l2);
+                assert_eq!(
+                    original.assumed_spill_scale.to_bits(),
+                    candidate.assumed_spill_scale.to_bits()
+                );
+            }
+        }
+        assert!(varied, "barrier uncertainty was ignored");
     }
 }

@@ -203,6 +203,8 @@ pub struct SpillReloadPoint {
 pub struct L1CarveoutPoint {
     pub smem_carveout_bytes: u64,
     #[serde(default)]
+    pub threshold_bytes_per_sm: Option<MeasuredValue>,
+    #[serde(default)]
     pub miss_rate_by_working_set: Vec<L1MissPoint>,
 }
 

@@ -2,7 +2,10 @@
 
 use crate::ir::{AccessEntry, AsyncCopyKind, CachePolicy, KernelIR, Op, Strided2dEntry};
 use crate::profile::{interpolate, Profile};
+use crate::sim::Traffic;
 use std::collections::HashMap;
+
+mod r1;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum L2InitState {
@@ -48,13 +51,18 @@ pub struct L2Profile {
     pub l2_sector_bytes: u64,
     pub l1_size_bytes: u64,
     pub l1_to_l2_spill_threshold_bytes_per_sm: u64,
-    /// `(shared memory carveout, (working set, L1 miss rate))` for local
-    /// memory, sorted by carveout, each curve non-decreasing. Empty falls back
-    /// to a step at `l1_to_l2_spill_threshold_bytes_per_sm`.
-    pub spill_miss_by_carveout: Vec<(u64, Vec<(f64, f64)>)>,
+    /// Usable, non-decreasing spill miss curves sorted by carveout.
+    pub spill_miss_by_carveout: Vec<SpillCarveoutCurve>,
     /// Monotone non-increasing `(working_set_bytes, hit_rate)` curve derived from
     /// `measured.memory.l2_rescan_hit_rate_by_working_set`. Empty falls back to a step at 1.0x.
     pub rescan_hit_curve: Vec<(f64, f64)>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct SpillCarveoutCurve {
+    pub carveout_bytes: u64,
+    pub threshold_bytes_per_sm: f64,
+    pub miss_rate: Vec<(f64, f64)>,
 }
 
 /// Builds a sorted, monotone non-increasing `(working_set_bytes, hit_rate)` curve from measured
@@ -112,7 +120,7 @@ impl From<&Profile> for L2Profile {
             .iter()
             .map(|pt| (pt.working_set_bytes as f64, pt.estimated_hit_rate.value))
             .collect();
-        let mut spill_miss_by_carveout: Vec<(u64, Vec<(f64, f64)>)> = p
+        let mut spill_miss_by_carveout: Vec<SpillCarveoutCurve> = p
             .measured
             .memory
             .l1_to_l2_spill_threshold_by_carveout
@@ -123,11 +131,18 @@ impl From<&Profile> for L2Profile {
                     .iter()
                     .map(|q| (q.working_set_bytes as f64, q.estimated_miss_rate.value))
                     .collect();
-                (c.smem_carveout_bytes, build_monotone_miss_curve(&raw))
+                SpillCarveoutCurve {
+                    carveout_bytes: c.smem_carveout_bytes,
+                    threshold_bytes_per_sm: c
+                        .threshold_bytes_per_sm
+                        .as_ref()
+                        .map_or(0.0, |v| v.value),
+                    miss_rate: build_monotone_miss_curve(&raw),
+                }
             })
-            .filter(|(_, curve)| !curve.is_empty())
+            .filter(|curve| !curve.miss_rate.is_empty())
             .collect();
-        spill_miss_by_carveout.sort_by_key(|c| c.0);
+        spill_miss_by_carveout.sort_by_key(|c| c.carveout_bytes);
         Self {
             l2_size_bytes: s.l2_size_bytes,
             l2_effective_capacity_bytes: eff_cap,
@@ -193,7 +208,7 @@ pub struct SpillTraffic {
     pub overflow_ratio: f64,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 struct ChunkKey {
     tensor_idx: usize,
     base_byte_offset: u64,
@@ -227,8 +242,6 @@ struct ResidentTile {
 struct ActiveChunk {
     /// Effective inner-step trip counts of each currently resident CTA sharing this chunk.
     trips: Vec<u64>,
-    /// R1 readers, tracked separately so SM-specific removal cannot reorder `trips`.
-    sm_trips: Vec<(u32, u64)>,
     max_streamed_steps: u64,
     max_streamed_bytes: u64,
 }
@@ -269,8 +282,7 @@ pub struct L2Model<'a> {
     /// True while consecutive `end_tile` calls belong to the last entry of `end_events`.
     end_event_open: bool,
     spill_l2_pressure_bytes: u64,
-    /// Shared memory carveout of the SMs, set by the core after occupancy.
-    carveout_bytes: Option<u64>,
+    r1: r1::Readers,
 }
 
 impl<'a> L2Model<'a> {
@@ -322,6 +334,22 @@ impl<'a> L2Model<'a> {
             }
         }
 
+        let r1_loads =
+            if options.sync_l1_reuse && ir.body.pipeline_loop.async_copy == AsyncCopyKind::None {
+                ir.body
+                    .pipeline_loop
+                    .ops
+                    .iter()
+                    .filter_map(|op| match op {
+                        Op::GmemLoad(g) => op_bindings.get(&g.op_id),
+                        _ => None,
+                    })
+                    .filter(|b| r1::l1_allocating(ir.tensors[b.tensor_idx].cache_policy))
+                    .cloned()
+                    .collect()
+            } else {
+                Vec::new()
+            };
         let mut model = Self {
             ir,
             profile,
@@ -338,14 +366,19 @@ impl<'a> L2Model<'a> {
             end_events: Vec::new(),
             end_event_open: false,
             spill_l2_pressure_bytes: 0,
-            carveout_bytes: None,
+            r1: r1::Readers::new(r1_loads, u64::from(ir.body.pipeline_loop.prefetch_distance)),
         };
         model.total_read_footprint_bytes = model.compute_total_read_footprint();
         model
     }
 
     pub fn set_carveout(&mut self, carveout_bytes: u64) {
-        self.carveout_bytes = Some(carveout_bytes);
+        if !self.r1.loads.is_empty() {
+            self.r1.capacity_bytes = self.spill_carveout_curve(carveout_bytes).map_or_else(
+                || self.spill_fallback_threshold() as f64,
+                |c| c.threshold_bytes_per_sm,
+            );
+        }
     }
 
     pub fn begin_tile(&mut self, sm_id: u32, cta_id: u32, outer_idx: u32, _t_ns: f64) {
@@ -370,7 +403,6 @@ impl<'a> L2Model<'a> {
                     .entry(ckey)
                     .or_insert_with(|| ActiveChunk {
                         trips: Vec::new(),
-                        sm_trips: Vec::new(),
                         max_streamed_steps: 0,
                         max_streamed_bytes: 0,
                     });
@@ -379,9 +411,6 @@ impl<'a> L2Model<'a> {
                         self.active_working_set_bytes.saturating_add(step_aligned);
                 }
                 slot.trips.push(effective_steps);
-                if self.options.sync_l1_reuse {
-                    slot.sm_trips.push((sm_id, effective_steps));
-                }
                 slot.max_streamed_steps = slot.max_streamed_steps.max(effective_steps);
                 slot.max_streamed_bytes = slot.max_streamed_bytes.max(full_stream);
                 chunks.push(ResidentChunk {
@@ -394,12 +423,34 @@ impl<'a> L2Model<'a> {
         }
         self.resident_tiles
             .insert(tile_key, ResidentTile { chunks });
+        if self.r1.capacity_bytes > 0.0 {
+            let keys = self
+                .r1
+                .loads
+                .iter()
+                .filter_map(|b| {
+                    self.lookup_strided(&b.access_ref, cta_id, outer_idx)
+                        .filter(|entry| entry.valid_bytes() > 0)
+                        .map(|entry| make_chunk_key(b.tensor_idx, entry))
+                })
+                .collect();
+            self.r1.begin(
+                tile_key,
+                sm_id,
+                inner_trips,
+                keys,
+                self.profile.l2_sector_bytes.max(1),
+            );
+        }
     }
 
-    pub fn end_tile(&mut self, sm_id: u32, cta_id: u32, outer_idx: u32, t_ns: f64) {
+    pub fn end_tile(&mut self, _sm_id: u32, cta_id: u32, outer_idx: u32, t_ns: f64) {
         let Some(tile) = self.resident_tiles.remove(&(cta_id, outer_idx)) else {
             return;
         };
+        if self.r1.capacity_bytes > 0.0 {
+            self.r1.end((cta_id, outer_idx));
+        }
         let same_event =
             self.end_event_open && self.end_events.last().is_some_and(|e| e.t_ns == t_ns);
         if !same_event {
@@ -415,21 +466,6 @@ impl<'a> L2Model<'a> {
             if let Some(slot) = self.active_chunks.get_mut(&rc.key) {
                 if let Some(pos) = slot.trips.iter().position(|&t| t == rc.effective_steps) {
                     slot.trips.swap_remove(pos);
-                }
-                if self.options.sync_l1_reuse {
-                    let reader = (sm_id, rc.effective_steps);
-                    let pos = slot
-                        .sm_trips
-                        .iter()
-                        .position(|&entry| entry == reader)
-                        .or_else(|| {
-                            slot.sm_trips
-                                .iter()
-                                .position(|&(_, t)| t == rc.effective_steps)
-                        });
-                    if let Some(pos) = pos {
-                        slot.sm_trips.swap_remove(pos);
-                    }
                 }
                 slot.max_streamed_steps = slot.max_streamed_steps.max(rc.effective_steps);
                 slot.max_streamed_bytes = slot.max_streamed_bytes.max(rc.full_stream_bytes);
@@ -461,7 +497,7 @@ impl<'a> L2Model<'a> {
     #[allow(clippy::too_many_arguments)]
     pub fn split(
         &mut self,
-        sm_id: u32,
+        _sm_id: u32,
         cta_id: u32,
         outer_idx: u32,
         op_id: &str,
@@ -471,18 +507,63 @@ impl<'a> L2Model<'a> {
         cache_policy: CachePolicy,
         _t_ns: f64,
     ) -> L2SplitResult {
+        self.split_access(
+            cta_id,
+            outer_idx,
+            op_id,
+            k_begin,
+            k_end,
+            is_write,
+            cache_policy,
+            false,
+        )
+        .0
+    }
+
+    pub(crate) fn split_main(
+        &mut self,
+        cta_id: u32,
+        outer_idx: u32,
+        op_id: &str,
+        steps: std::ops::Range<u64>,
+        cache_policy: CachePolicy,
+    ) -> (L2SplitResult, Option<Traffic>) {
+        self.split_access(
+            cta_id,
+            outer_idx,
+            op_id,
+            steps.start,
+            steps.end,
+            false,
+            cache_policy,
+            true,
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn split_access(
+        &mut self,
+        cta_id: u32,
+        outer_idx: u32,
+        op_id: &str,
+        k_begin: u64,
+        k_end: u64,
+        is_write: bool,
+        cache_policy: CachePolicy,
+        main: bool,
+    ) -> (L2SplitResult, Option<Traffic>) {
         self.end_event_open = false;
         let steps = k_end.saturating_sub(k_begin);
         if steps == 0 {
-            return L2SplitResult::zero();
+            return (L2SplitResult::zero(), None);
         }
 
         let Some(binding) = self.op_bindings.get(op_id) else {
-            return L2SplitResult::zero();
+            return (L2SplitResult::zero(), None);
         };
 
         let Some(entry) = self.lookup_strided(&binding.access_ref, cta_id, outer_idx) else {
-            return L2SplitResult::zero();
+            return (L2SplitResult::zero(), None);
         };
 
         let step_aligned = self.sector_aligned_step_bytes(entry);
@@ -492,11 +573,11 @@ impl<'a> L2Model<'a> {
         if is_write || binding.is_write {
             // Intentional M1/M2 simplification: treat all global stores as DRAM write-back traffic
             // without modeling write-allocate L2 hit credit.
-            return L2SplitResult::all_dram(total_aligned);
+            return (L2SplitResult::all_dram(total_aligned), None);
         }
 
         if cache_policy == CachePolicy::Volatile {
-            return L2SplitResult::all_dram(total_aligned);
+            return (L2SplitResult::all_dram(total_aligned), None);
         }
 
         let ckey = make_chunk_key(binding.tensor_idx, entry);
@@ -509,33 +590,6 @@ impl<'a> L2Model<'a> {
             .get(&ckey)
             .map(|slot| slot.trips.iter().map(|&t| overlap(t)).sum::<f64>().max(1.0))
             .unwrap_or(1.0);
-
-        // R1: the CTAs of this SM that read the chunk in the same step fetch
-        // it once, when its stage fits the L1 left by the carveout.
-        let same_sm = match self.carveout_bytes {
-            Some(carveout)
-                if self.options.sync_l1_reuse
-                    && self.ir.body.pipeline_loop.async_copy == AsyncCopyKind::None
-                    && matches!(cache_policy, CachePolicy::Default | CachePolicy::EvictFirst)
-                    && self.spill_miss_rate(step_aligned, carveout) < 0.5 =>
-            {
-                self.active_chunks
-                    .get(&ckey)
-                    .map(|slot| {
-                        slot.sm_trips
-                            .iter()
-                            .filter(|&&(s, _)| s == sm_id)
-                            .map(|&(_, t)| overlap(t))
-                            .sum::<f64>()
-                            .max(1.0)
-                    })
-                    .unwrap_or(1.0)
-            }
-            _ => 1.0,
-        };
-        let l1_ratio = (same_sm - 1.0) / same_sm;
-        // The SM's readers count as one reader for merging in L2.
-        let sharing_count = (sharing_count - (same_sm - 1.0)).max(1.0);
 
         // 1. Resident L2 hits (data already in L2 at request time -> L2 latency):
         //    from cross-wave reuse over the covered prefix, or warm L2.
@@ -592,47 +646,70 @@ impl<'a> L2Model<'a> {
             }
         };
 
+        if main && self.r1.capacity_bytes > 0.0 && r1::l1_allocating(cache_policy) {
+            if let Some(segments) = self.r1.segments(&ckey, (cta_id, outer_idx), k_begin..k_end) {
+                let (traffic, request) = r1::split(
+                    &segments,
+                    step_aligned,
+                    total_aligned,
+                    resident_raw,
+                    cap_factor,
+                    near_cliff,
+                );
+                return (traffic, Some(request));
+            }
+        }
+
         let resident_ratio = (resident_raw * cap_factor).clamp(0.0, 1.0);
         let merged_ratio = (merged_raw * cap_factor).clamp(0.0, 1.0 - resident_ratio);
         let hit_ratio = (resident_ratio + merged_ratio).clamp(0.0, 1.0);
-        let fetched_f = total_f * (1.0 - l1_ratio);
-        let resident_hit_bytes = fetched_f * resident_ratio;
-        let merged_bytes = fetched_f * merged_ratio;
+        let resident_hit_bytes = total_f * resident_ratio;
+        let merged_bytes = total_f * merged_ratio;
         let l2_bytes = resident_hit_bytes + merged_bytes;
-        let dram_bytes = (fetched_f - l2_bytes).max(0.0);
+        let dram_bytes = (total_f - l2_bytes).max(0.0);
 
-        L2SplitResult {
-            resident_hit_bytes,
-            merged_bytes,
-            l2_bytes,
-            dram_bytes,
-            hit_ratio,
-            sector_aligned_bytes: total_aligned,
-            near_cliff,
-        }
+        (
+            L2SplitResult {
+                resident_hit_bytes,
+                merged_bytes,
+                l2_bytes,
+                dram_bytes,
+                hit_ratio,
+                sector_aligned_bytes: total_aligned,
+                near_cliff,
+            },
+            None,
+        )
     }
 
     /// L1 miss rate of a local memory footprint per SM at a shared memory
     /// carveout: the measured curve of the smallest measured carveout at or
     /// above it (the largest if none is), else a step at the threshold.
     pub fn spill_miss_rate(&self, footprint_bytes: u64, carveout_bytes: u64) -> f64 {
-        let table = &self.profile.spill_miss_by_carveout;
-        if let Some((_, curve)) = table
-            .iter()
-            .find(|c| c.0 >= carveout_bytes)
-            .or_else(|| table.last())
-        {
-            return interpolate(curve, footprint_bytes as f64);
+        if let Some(curve) = self.spill_carveout_curve(carveout_bytes) {
+            return interpolate(&curve.miss_rate, footprint_bytes as f64);
         }
-        let thresh = if self.profile.l1_to_l2_spill_threshold_bytes_per_sm > 0 {
-            self.profile.l1_to_l2_spill_threshold_bytes_per_sm
-        } else {
-            self.profile.l1_size_bytes.max(1)
-        };
-        if footprint_bytes <= thresh {
+        if footprint_bytes <= self.spill_fallback_threshold().max(1) {
             0.0
         } else {
             1.0
+        }
+    }
+
+    fn spill_carveout_curve(&self, carveout_bytes: u64) -> Option<&SpillCarveoutCurve> {
+        let table = &self.profile.spill_miss_by_carveout;
+        table
+            .iter()
+            .find(|c| c.carveout_bytes >= carveout_bytes)
+            .or_else(|| table.last())
+    }
+
+    fn spill_fallback_threshold(&self) -> u64 {
+        let measured = self.profile.l1_to_l2_spill_threshold_bytes_per_sm;
+        if measured > 0 {
+            measured
+        } else {
+            self.profile.l1_size_bytes
         }
     }
 
@@ -918,43 +995,240 @@ mod tests {
         );
     }
 
-    #[test]
-    fn r1_fetches_a_stage_once_for_the_readers_on_one_sm() {
-        let json = include_str!("../../../../schemas/examples/gemm_sm89.json");
-        let mut ir = KernelIR::from_json_str(json).unwrap();
+    fn synchronous_load_ir(trips: &[u64], wide_b: &[usize]) -> KernelIR {
+        let mut ir =
+            KernelIR::from_json_str(include_str!("../../../../schemas/examples/gemm_sm89.json"))
+                .unwrap();
+        ir.launch.grid[0] = trips.len() as u32;
         ir.body.pipeline_loop.async_copy = AsyncCopyKind::None;
-        let split = |ir: &KernelIR, on: bool, op: &str| {
+        ir.body.pipeline_loop.prefetch_distance = 0;
+        ir.body.pipeline_loop.trip_count_mode = crate::ir::InnerTripCountMode::PerCta;
+        ir.body.pipeline_loop.trip_counts = TripCounts::PerItem(trips.to_vec());
+        for entry in ir.access_map.values_mut() {
+            if let AccessEntry::Strided2dPerOuterTile { entries, .. } = entry {
+                entries.truncate(trips.len());
+            }
+        }
+        for (i, access) in ["acc_A", "acc_B"].into_iter().enumerate() {
+            let AccessEntry::Strided2dPerOuterTile { entries, .. } =
+                ir.access_map.get_mut(access).unwrap()
+            else {
+                panic!("expected strided load");
+            };
+            for (cta, entry) in entries.iter_mut().take(trips.len()).enumerate() {
+                let base = if i == 0 { 0 } else { cta as u64 * 1024 };
+                let width = if i == 1 && wide_b.contains(&cta) {
+                    64
+                } else {
+                    32
+                };
+                *entry = Strided2dEntry(0, cta as i64, base, 1, width, width, width as i64, false);
+            }
+        }
+        ir
+    }
+
+    fn sharing_model<'a>(
+        ir: &'a KernelIR,
+        profile: L2Profile,
+        sms: &[u32],
+        on: bool,
+    ) -> L2Model<'a> {
+        let options = L2Options {
+            sync_l1_reuse: on,
+            ..L2Options::default()
+        };
+        let mut l2 = L2Model::new(ir, profile, L2InitState::Cold, options);
+        l2.set_carveout(0);
+        for (cta, &sm) in sms.iter().enumerate() {
+            l2.begin_tile(sm, cta as u32, 0, 0.0);
+        }
+        l2
+    }
+
+    #[test]
+    fn r1_counts_distinct_sm_requests_without_losing_dram_bytes() {
+        // A is shared across all CTAs, B remains private. This catches both
+        // counting the other SM's readers twice and assuming equal group sizes.
+        for sms in [&[0, 0, 1, 1][..], &[0, 0, 0, 0, 1, 1, 1, 1], &[0, 0, 0, 1]] {
+            let ir = synchronous_load_ir(&vec![1; sms.len()], &[]);
+            let profile = synthetic_l2_profile();
+            let mut l2 = sharing_model(&ir, profile.clone(), sms, true);
+            let mut off = sharing_model(&ir, profile, sms, false);
+            let mut total = Traffic::default();
+            for (cta, sm) in sms.iter().enumerate() {
+                let (a, request) =
+                    l2.split_main(cta as u32, 0, "load_A", 0..1, CachePolicy::Default);
+                let members = sms.iter().filter(|other| *other == sm).count() as f64;
+                assert!((a.dram_bytes - 16.0 / members).abs() < 1e-12);
+                assert!((a.merged_bytes - 16.0 / members).abs() < 1e-12);
+                let request = request.unwrap();
+                assert_eq!(request.dram, 16.0);
+                assert_eq!(request.merged, 16.0);
+                total = total
+                    + Traffic {
+                        resident: a.resident_hit_bytes,
+                        merged: a.merged_bytes,
+                        dram: a.dram_bytes,
+                    };
+                let b = l2.split_main(cta as u32, 0, "load_B", 0..1, CachePolicy::Default);
+                assert_eq!(
+                    b,
+                    off.split_main(cta as u32, 0, "load_B", 0..1, CachePolicy::Default)
+                );
+                assert_eq!(b.0.dram_bytes, 32.0);
+            }
+            assert!((total.dram - 32.0).abs() < 1e-12);
+            assert!((total.merged - 32.0).abs() < 1e-12);
+        }
+    }
+
+    #[test]
+    fn r1_counts_partial_overlap_step_by_step() {
+        let trips = [3, 1, 3, 2];
+        let ir = synchronous_load_ir(&trips, &[]);
+        let mut l2 = sharing_model(&ir, synthetic_l2_profile(), &[0, 0, 1, 1], true);
+        let expected = [(80.0, 40.0), (16.0, 8.0), (64.0, 32.0), (32.0, 16.0)];
+        // Two SMs request every step, with member counts (2,2), (1,2)
+        // and (1,1). Averaging CTA overlaps first cannot reproduce these credits.
+        for (cta, (&steps, (bytes, dram))) in trips.iter().zip(expected).enumerate() {
+            let (a, request) =
+                l2.split_main(cta as u32, 0, "load_A", 0..steps, CachePolicy::Default);
+            assert_eq!(a.dram_bytes, dram);
+            assert_eq!(a.dram_bytes + a.l2_bytes, bytes);
+            assert_eq!(request.unwrap().total(), 32.0 * steps as f64);
+        }
+    }
+
+    #[test]
+    fn r1_keeps_over_capacity_readers_as_distinct_l2_requests() {
+        let ir = synchronous_load_ir(&[1; 5], &[2]);
+        let mut profile = synthetic_l2_profile();
+        profile.l1_to_l2_spill_threshold_bytes_per_sm = 64;
+        let mut l2 = sharing_model(&ir, profile, &[0, 0, 0, 1, 1], true);
+        let mut credits = 0.0;
+        let mut fetched = 0.0;
+        for cta in 0..5 {
+            let (a, request) = l2.split_main(cta, 0, "load_A", 0..1, CachePolicy::Default);
+            let bytes = if cta == 2 { 32.0 } else { 16.0 };
+            assert_eq!(a.dram_bytes + a.l2_bytes, bytes);
+            assert!((a.dram_bytes - bytes / 3.0).abs() < 1e-12);
+            assert!((request.unwrap().dram - 32.0 / 3.0).abs() < 1e-12);
+            credits += a.dram_bytes + a.l2_bytes;
+            fetched += a.dram_bytes;
+        }
+        assert_eq!(credits, 96.0);
+        assert!((fetched - 32.0).abs() < 1e-12);
+    }
+
+    #[test]
+    fn r1_checks_the_whole_stage_against_the_selected_threshold() {
+        let ir = synchronous_load_ir(&[1, 1], &[]);
+        let mut profile = synthetic_l2_profile();
+        profile.spill_miss_by_carveout = vec![SpillCarveoutCurve {
+            carveout_bytes: 0,
+            threshold_bytes_per_sm: 64.0,
+            miss_rate: vec![(32.0, 0.9), (64.0, 1.0)],
+        }];
+        let reuses = |profile, carveout| {
             let options = L2Options {
-                sync_l1_reuse: on,
+                sync_l1_reuse: true,
                 ..L2Options::default()
             };
-            let mut l2 = L2Model::new(ir, synthetic_l2_profile(), L2InitState::Cold, options);
-            l2.set_carveout(0);
-            // CTAs 0 and 8 read the same A rows and sit on SM 0; the rest are alone.
-            for cta in 0..16u32 {
-                l2.begin_tile(if cta == 8 { 0 } else { cta }, cta, 0, 0.0);
-            }
-            l2.split(0, 0, 0, op, 0, 128, false, CachePolicy::Default, 0.0)
+            let mut l2 = L2Model::new(&ir, profile, L2InitState::Cold, options);
+            l2.set_carveout(carveout);
+            l2.begin_tile(0, 0, 0, 0.0);
+            l2.begin_tile(0, 1, 0, 0.0);
+            l2.split_main(0, 0, "load_A", 0..1, CachePolicy::Default)
+                .1
+                .is_some()
         };
-        let off = split(&ir, false, "load_A");
-        let on = split(&ir, true, "load_A");
-        let total = off.sector_aligned_bytes as f64;
-        assert!((off.dram_bytes - 0.5 * total).abs() < 1e-3);
-        assert!(
-            on.l2_bytes.abs() < 1e-6,
-            "the SM's two readers count as one"
-        );
-        assert!((on.dram_bytes - 0.5 * total).abs() < 1e-3);
-        assert_eq!(on.sector_aligned_bytes, off.sector_aligned_bytes);
-        // B is shared across SMs only, so R1 leaves it alone.
-        let (b_off, b_on) = (split(&ir, false, "load_B"), split(&ir, true, "load_B"));
-        assert_eq!(b_off.dram_bytes, b_on.dram_bytes);
-        // Asynchronous copies bypass L1.
-        let async_ir = KernelIR::from_json_str(json).unwrap();
+        // Exactly fits, even though the lookup's miss fraction exceeds 0.5.
+        assert!(reuses(profile.clone(), 0));
+        // A and B fit individually. Together they miss the limit.
+        profile.spill_miss_by_carveout.push(SpillCarveoutCurve {
+            carveout_bytes: 1024,
+            threshold_bytes_per_sm: 63.0,
+            miss_rate: vec![(64.0, 0.0)],
+        });
+        assert!(!reuses(profile.clone(), 512));
+        assert!(!reuses(profile.clone(), 2048));
+        profile.spill_miss_by_carveout.clear();
+        profile.l1_to_l2_spill_threshold_bytes_per_sm = 64;
+        profile.l1_size_bytes = 0;
+        assert!(reuses(profile.clone(), 0));
+        profile.l1_to_l2_spill_threshold_bytes_per_sm = 0;
+        assert!(!reuses(profile.clone(), 0));
+        profile.l1_size_bytes = 64;
+        assert!(reuses(profile, 0));
+    }
+
+    #[test]
+    fn r1_is_limited_to_main_loop_l1_allocating_synchronous_loads() {
+        for (policy, active) in [
+            (CachePolicy::Default, true),
+            (CachePolicy::EvictFirst, true),
+            (CachePolicy::BypassL1, false),
+            (CachePolicy::Streaming, false),
+            (CachePolicy::Volatile, false),
+        ] {
+            let mut ir = synchronous_load_ir(&[1, 1], &[]);
+            ir.tensors
+                .iter_mut()
+                .find(|t| t.id == "A")
+                .unwrap()
+                .cache_policy = policy;
+            let p = synthetic_l2_profile();
+            let mut l2 = sharing_model(&ir, p.clone(), &[0, 0], true);
+            let mut off = sharing_model(&ir, p, &[0, 0], false);
+            assert_eq!(
+                l2.split_main(0, 0, "load_A", 0..1, policy).1.is_some(),
+                active
+            );
+            // Ordinary splits serve prefill, prologue and epilogue.
+            assert_eq!(
+                l2.split(0, 0, 0, "load_A", 0, 1, false, policy, 0.0),
+                off.split(0, 0, 0, "load_A", 0, 1, false, policy, 0.0),
+            );
+        }
+        let mut ir = synchronous_load_ir(&[1, 1], &[]);
+        ir.body.pipeline_loop.async_copy = AsyncCopyKind::AsyncElement;
+        let p = synthetic_l2_profile();
+        let mut l2 = sharing_model(&ir, p.clone(), &[0, 0], true);
+        let mut off = sharing_model(&ir, p, &[0, 0], false);
         assert_eq!(
-            split(&async_ir, true, "load_A").dram_bytes,
-            split(&async_ir, false, "load_A").dram_bytes
+            l2.split_main(0, 0, "load_A", 0..1, CachePolicy::Default),
+            off.split_main(0, 0, "load_A", 0..1, CachePolicy::Default),
         );
+    }
+
+    #[test]
+    fn r1_main_load_accounting_reaches_the_simulator_output() {
+        use crate::from_ir::{kernel_from_ir, IrL2};
+        use crate::sim::{simulate, Machine};
+
+        let ir = synchronous_load_ir(&[1; 4], &[]);
+        let mut profile =
+            Profile::from_json(include_str!("../../../../profiles/rtx4070.json")).unwrap();
+        profile.specs.sm_count = 2;
+        let kernel = kernel_from_ir(&ir).unwrap();
+        let machine = Machine::nominal(&profile, &kernel.mma_key).unwrap();
+        let predict = |sync_l1_reuse| {
+            let options = L2Options {
+                sync_l1_reuse,
+                ..L2Options::default()
+            };
+            let mut l2 = IrL2::new(&ir, &profile, L2InitState::Cold, options);
+            simulate(&kernel, &profile, &machine, &mut l2).unwrap()
+        };
+        let off = predict(false);
+        let on = predict(true);
+        // Each SM issues one A request. B and the C stores are private.
+        assert_eq!(off.load_bytes, 8.0 * 32.0);
+        assert_eq!(on.load_bytes, 6.0 * 32.0);
+        assert_eq!(on.merged_bytes, 32.0);
+        assert_eq!(on.dram_bytes, 5.0 * 32.0 + 4.0 * 32768.0);
+        assert_eq!(on.dram_bytes, off.dram_bytes);
     }
 
     #[test]
@@ -1133,8 +1407,16 @@ mod tests {
         let kib = 1024.0;
         let mut prof = synthetic_l2_profile();
         prof.spill_miss_by_carveout = vec![
-            (0, vec![(96.0 * kib, 0.0), (128.0 * kib, 1.0)]),
-            (64 * 1024, vec![(16.0 * kib, 0.0), (48.0 * kib, 1.0)]),
+            SpillCarveoutCurve {
+                carveout_bytes: 0,
+                threshold_bytes_per_sm: 112.0 * kib,
+                miss_rate: vec![(96.0 * kib, 0.0), (128.0 * kib, 1.0)],
+            },
+            SpillCarveoutCurve {
+                carveout_bytes: 64 * 1024,
+                threshold_bytes_per_sm: 32.0 * kib,
+                miss_rate: vec![(16.0 * kib, 0.0), (48.0 * kib, 1.0)],
+            },
         ];
         let l2 = L2Model::new(&ir, prof, L2InitState::Cold, L2Options::default());
         let fp = 32 * 1024;
@@ -1177,7 +1459,7 @@ mod tests {
         assert!(prof
             .spill_miss_by_carveout
             .windows(2)
-            .all(|w| w[0].0 < w[1].0));
+            .all(|w| w[0].carveout_bytes < w[1].carveout_bytes));
         assert!(!prof.rescan_hit_curve.is_empty());
         for w in prof.rescan_hit_curve.windows(2) {
             assert!(w[0].0 <= w[1].0, "rescan curve x-axis must be sorted");

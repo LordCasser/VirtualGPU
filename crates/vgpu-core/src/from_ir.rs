@@ -6,8 +6,9 @@ use crate::kernel::{Access, CvWorkspace, Kernel, Spill, SpillScope, Tile, TripCo
 use crate::l2::SpillTraffic;
 use crate::l2::{L2InitState, L2Model, L2Options, L2Profile};
 use crate::profile::Profile;
-use crate::sim::{ModelError, SpillSplit, Traffic, L2};
+use crate::sim::{LoadTraffic, ModelError, SpillSplit, Traffic, L2};
 use std::collections::HashMap;
+use std::ops::Range;
 
 fn unsupported(what: impl Into<String>) -> ModelError {
     ModelError::Unsupported(what.into())
@@ -197,6 +198,13 @@ impl<'a> IrL2<'a> {
             policy,
         }
     }
+
+    fn cache_policy(&self, access: &Access) -> CachePolicy {
+        self.policy
+            .get(&access.op_id)
+            .copied()
+            .unwrap_or(CachePolicy::Default)
+    }
 }
 
 impl L2 for IrL2<'_> {
@@ -223,11 +231,7 @@ impl L2 for IrL2<'_> {
         is_write: bool,
         t_ns: f64,
     ) -> Traffic {
-        let policy = self
-            .policy
-            .get(&a.op_id)
-            .copied()
-            .unwrap_or(CachePolicy::Default);
+        let policy = self.cache_policy(a);
         let r = self.model.split(
             sm,
             program,
@@ -243,6 +247,34 @@ impl L2 for IrL2<'_> {
             resident: r.resident_hit_bytes,
             merged: r.merged_bytes,
             dram: r.dram_bytes,
+        }
+    }
+
+    fn main_load(
+        &mut self,
+        _sm: u32,
+        program: u32,
+        tile: u32,
+        access: &Access,
+        steps: Range<u32>,
+        _t_ns: f64,
+    ) -> LoadTraffic {
+        let policy = self.cache_policy(access);
+        let (r, request) = self.model.split_main(
+            program,
+            tile,
+            &access.op_id,
+            steps.start.into()..steps.end.into(),
+            policy,
+        );
+        let traffic = Traffic {
+            resident: r.resident_hit_bytes,
+            merged: r.merged_bytes,
+            dram: r.dram_bytes,
+        };
+        LoadTraffic {
+            traffic,
+            request: request.unwrap_or(traffic),
         }
     }
 
