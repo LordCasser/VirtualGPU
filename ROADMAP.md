@@ -82,11 +82,11 @@ Fix what made v0.2 miss on the RTX 4070 and GB10, and fix the profiles we alread
 - [ ] Capture `microbench.spill_counters` on the RTX 4070 and check the loop split with `scripts/posthoc_spill_split.py`
 - [x] Do not charge local memory bandwidth on a phase's chain on top of the measured reload latency (#15)
 - [x] Take the per-launch frame cost out of `extra_ns_vs_zero` in `spill-latency` (#15)
-- [ ] Recollect `spill_reload_latency_by_count` on the RTX 4070 with the launch cost taken out (the GB10 long-launch attempt at `8450ba9` failed rule 3, so its values stay provisional and GB10 is not run for the spill decision)
+- [x] Recollect `spill_reload_latency_by_count` on the RTX 4070 and GB10 with the launch cost taken out: both long-launch attempts failed (GB10 rule 3 at `8450ba9`, RTX 4070 rule 1 at `005c64e`), so the values stay provisional and neither GPU is run for the spill decision (#27)
 - [x] Build the [GB10 0.23.0 profile](profiles/gb10-0.23.0.json) with `collect_profile.py --long-launch --carry-from`, after one locked session for the device query and the `cta-dispatch` trace
-- [ ] Capture the RTX 4070 0.23.0 long-launch profile
+- [ ] Capture the RTX 4070 0.23.0 long-launch profile: the third campaign at `005c64e` failed `launch` and `spill-latency`, so build it under the #27 carry-over amendment, with those fields carried from `profiles/rtx4070.json` as provisional and all other modes passing rule 3
 - [x] Register a decision rule and freeze predictions for the spill mechanisms before `spill-latency` is recaptured with long launches (#15, [v0.3-spill-decision-registration.md](docs/results/analysis/v0.3-spill-decision-registration.md))
-- [ ] Score the spill decision on the RTX 4070 long-launch profile with `scripts/spill_decision.py` and report it, with GB10 as not run since its `spill-latency` failed rule 3 (#21)
+- [ ] Report the spill decision: both GPUs failed `spill-latency`, so it is not run on either and the verdict is not decided (#21, #27)
 - [x] Size the spill frames' L1 footprint by the CTAs an SM actually holds, not full residency (`simulate` in `sim.rs`), which overcharges grids under one wave such as the one-CTA-per-SM `spill-latency` kernel
 - [ ] Re-check the spill frame footprint on the qualified 0.23.0 profiles with `scripts/recheck_mechanisms.py` ([v0.3-mechanism-recheck-baseline.md](docs/results/analysis/v0.3-mechanism-recheck-baseline.md))
 - [ ] Find out why `spill-latency` frames stay in L1 past the pointer-chase L1 cliff on GB10 (512 B frames at 96 to 160 KiB per SM, [carveout probe](docs/results/analysis/v0.3-gb10-carveout-probe-reregistration.md)), before the L1 to L2 step for spill frames is changed; after the spill decision is scored (#21)
@@ -118,6 +118,7 @@ Most inference kernels are tuned for data center cards, so the model has to work
 - [ ] Thread block clusters and distributed shared memory, for the kernels Triton emits them in
 - [ ] New microbenchmarks for each mechanism, under the same no fitting rule
 - [ ] Fix the measurement problems in the rtxpro6000 and a100-80gb profiles (issue #8)
+- [ ] Registered diagnosis of launch timing under WSL on the RTX 4070 (`launch` and `launch_cost_by_frame`), then measure its carried launch and spill fields if the capture design is fixed (#27)
 - [ ] Recollect `spill_reload_latency_by_count` with the launch cost taken out, and measure `non_mma_issue_rate_per_sm_gips` and the estimated local memory rates, on the other bundled profiles
 - [ ] Publish wheels to PyPI from the release workflow with build attestations, so testers install with one command (no announcement yet)
 
