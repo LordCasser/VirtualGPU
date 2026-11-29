@@ -41,6 +41,7 @@ __global__ void spill_l1_global_kernel(uint32_t* __restrict__ memory,
   const uint32_t tid = threadIdx.x;
   const uint32_t warp_id = tid >> 5;
   const uint32_t mask = Words - 1;
+  // Match the local arm's per-lane initialization. The CUDA events include it.
   for (int i = 0; i < Words; ++i) {
     memory[mirror_offset<Words>(i)] = static_cast<uint32_t>((i + stride_u32) & mask);
   }
@@ -154,6 +155,7 @@ template <int Words, bool Local, bool Serial>
 static void run_reload(
     LaunchSchedule& schedule, int context, Arm arm, int warps, int samples, int warmup,
     cudaEvent_t start, cudaEvent_t stop, uint32_t* mirror, uint32_t* sink, uint32_t* ids) {
+  // Size and schedule whole units so every candidate is rounded before timing.
   constexpr int steps_per_unit = Words > kLoads ? Words / kLoads : 1;
   const int threads = 32 * warps;
   int residency = 0;
@@ -170,10 +172,11 @@ static void run_reload(
   std::printf("{\"context\":%d,\"arm\":\"%s\",\"warps\":%d,\"frame_bytes_per_thread\":%d,"
               "\"grid\":48,\"threads\":%d,\"smem_request_bytes\":0,\"reload_count\":128,\"stride_words\":1,"
               "\"active_ctas_per_sm\":%d,\"registers_per_thread\":%d,\"local_bytes\":%zu,"
-              "\"static_shared_bytes\":%zu,\"max_threads_per_block\":%d",
+              "\"static_shared_bytes\":%zu,\"max_threads_per_block\":%d,"
+              "\"steps_per_schedule_unit\":%d",
               context, arm_name(arm), warps, Words * 4, threads, residency,
               resources.numRegs, resources.localSizeBytes, resources.sharedSizeBytes,
-              resources.maxThreadsPerBlock);
+              resources.maxThreadsPerBlock, steps_per_unit);
   if constexpr (Local && !Serial) {
     int original_residency = 0;
     CUDA_CHECK(cudaOccupancyMaxActiveBlocksPerMultiprocessor(

@@ -234,13 +234,15 @@ def capture_raw():
     keys = {(p["context"], *spill.reload_key(p)): p for p in process["reload"]}
     process["reload"] = [keys[key] for key in capture.reload_order()]
     for point in process["reload"]:
+        steps_per_unit = spill.step_multiple(point["frame_bytes_per_thread"])
         point.update(
             grid=48,
             threads=32 * point["warps"],
             smem_request_bytes=0,
             reload_count=128,
             stride_words=1,
-            kernel_steps=point["steps"] * spill.step_multiple(point["frame_bytes_per_thread"]),
+            steps_per_schedule_unit=steps_per_unit,
+            kernel_steps=point["steps"] * steps_per_unit,
             sm_ids=[list(range(48)) for _ in range(15)],
             active_ctas_per_sm=2,
             registers_per_thread=32,
@@ -285,17 +287,29 @@ def test_pilot_freezes_maximum_length_across_contexts():
     target = spill.reload_key(pilot["reload"][0])
     for p in pilot["reload"]:
         p["launch_ns_samples"] = p["launch_ns_samples"][:3]
-        p["sm_ids"] = p["sm_ids"][:3]
+        p["sm_ids"] = p["sm_ids"][:6]
         if spill.reload_key(p) == target:
             p["steps"] += p["context"]
             p["kernel_steps"] = p["steps"] * spill.step_multiple(p["frame_bytes_per_thread"])
+        p["sizing_trials"] = [
+            {"steps": p["steps"] - 1, "launch_ns_samples": [2_400_000] * 3},
+            {"steps": p["steps"], "launch_ns_samples": p["launch_ns_samples"]},
+        ]
     for p in pilot["s"]:
         for field in ("launch_ns_samples", "window_ns_samples"):
             p[field] = p[field][:3]
+        p["sizing_trials"] = [
+            {field: p[field] for field in ("steps", "launch_ns_samples", "window_ns_samples")}
+        ]
     schedule, freeze = capture.make_freeze(pilot)
     positions = [i for i, p in enumerate(pilot["reload"], 24) if spill.reload_key(p) == target]
     assert all(freeze["lengths"][i] == 133 for i in positions)
     assert [int(line) for line in schedule.splitlines()] == freeze["lengths"]
+    selected = next(row for row in freeze["reload_sizing"] if spill.reload_key(row) == target)
+    assert selected["selected_kernel_steps"] == 1064
+    assert selected["selected_contexts"] == [5]
+    assert selected["contexts"][0]["candidate_kernel_steps"] == [1024, 1032]
+    assert selected["contexts"][0]["fastest_final_ns"] == 2_500_000
     pilot["reload"][0]["launch_ns_samples"][0] -= 1
     with pytest.raises(ValueError, match="below 2.5 ms"):
         capture.make_freeze(pilot)
@@ -409,6 +423,10 @@ def test_judge_keeps_replacement_process_ids_and_separate_joint_controls():
     }
     result = spill.judge(record, counter_receipt())
     assert result["status"] == "reported"
+    scope = result["timing_scope"]
+    assert scope["interval"] == "complete CUDA launch"
+    assert scope["logical_initialization_words_written_per_lane"] == {128: 32, 512: 128, 4096: 1024}
+    assert scope["logical_words_loaded_per_lane_per_step"] == 128
     assert {r["process"] for r in result["s_control"]["process_cliffs"]} == {1, 3, 5}
     row = result["joint"][0]
     assert row["footprint_kib"] == 128 and row["controls_passed"]

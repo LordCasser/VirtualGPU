@@ -330,16 +330,32 @@ def joint_readings(arms, points, control, counters):
 def judge(record, counters=None):
     from microbench.spill_l1_cliff import cliff
 
+    timing_scope = {
+        "interval": "complete CUDA launch",
+        "limitation": (
+            "Initialization and the placement epilogue contribute once per launch. "
+            "Frame-dependent fixed work can affect the registered latency ratio. "
+            "Per-step times use the complete launch duration."
+        ),
+        "logical_initialization_words_written_per_lane": {frame: frame // 4 for frame in FRAMES},
+        "logical_words_loaded_per_lane_per_step": LOADS,
+    }
     valid_rows = [row for row in record["runs"] if row["valid"]]
     valid = [row["raw"] for row in valid_rows]
     if record.get("error") or len(valid) != PROCESSES:
         return {
             "status": "unresolved",
             "reason": "fewer than three valid processes or capture error",
+            "timing_scope": timing_scope,
         }
     rules = rule_three(valid)
     if not all(rule["passed"] for rule in rules.values()):
-        return {"status": "unresolved", "reason": "rule 3 allowance exceeded", "rule3": rules}
+        return {
+            "status": "unresolved",
+            "reason": "rule 3 allowance exceeded",
+            "rule3": rules,
+            "timing_scope": timing_scope,
+        }
     cliffs = [
         cliff(
             [
@@ -366,6 +382,7 @@ def judge(record, counters=None):
         cache = {"reason": f"unqualified counter receipt: {exc}", "points": []}
     return {
         "status": "reported",
+        "timing_scope": timing_scope,
         "rule3": rules,
         "s_control": control,
         "contexts": points,

@@ -9,6 +9,7 @@ import math
 import os
 import subprocess
 import sys
+from collections import defaultdict
 from pathlib import Path
 
 from microbench import spill_l1 as spill
@@ -70,13 +71,15 @@ def validate_geometry(raw, pilot):
     for p in raw["reload"]:
         frame = p["frame_bytes_per_thread"]
         units = p["steps"]
+        steps_per_unit = spill.step_multiple(frame)
         if (
             p["grid"] != 48
             or p["threads"] != 32 * p["warps"]
             or p["smem_request_bytes"] != 0
             or p["reload_count"] != spill.LOADS
             or p["stride_words"] != 1
-            or p["kernel_steps"] != units * spill.step_multiple(frame)
+            or p["steps_per_schedule_unit"] != steps_per_unit
+            or p["kernel_steps"] != units * steps_per_unit
             or not 1 <= p["kernel_steps"] <= 1 << 24
         ):
             raise ValueError("Reload launch geometry or traversal length differs")
@@ -139,21 +142,69 @@ def min_windows(raw):
     ]
 
 
+def pilot_trials(point, steps_per_unit, *, control):
+    """Verify and identify the final observed candidate without rescaling samples."""
+    trials = point["sizing_trials"]
+    limit = 1 << (26 if control else 24)
+    lengths = []
+    for trial in trials:
+        if type(trial["steps"]) is not int or not 1 <= trial["steps"] * steps_per_unit <= limit:
+            raise ValueError("A pilot trial length is outside the registered range")
+        lengths.append(trial["steps"] * steps_per_unit)
+        spill.point_values(trial, "launch_ns_samples", 3)
+        if control:
+            spill.point_values(trial, "window_ns_samples", 3)
+    if not lengths or any(after <= before for before, after in zip(lengths, lengths[1:])):
+        raise ValueError("Pilot candidate lengths must be present and increasing")
+
+    final = trials[-1]
+    fields = ("launch_ns_samples", "window_ns_samples") if control else ("launch_ns_samples",)
+    if final["steps"] != point["steps"] or any(final[field] != point[field] for field in fields):
+        raise ValueError("The final pilot observation differs from its recorded trial")
+    fastest = min(min(final[field]) for field in fields)
+    if fastest < spill.PILOT_NS:
+        raise ValueError("A final pilot observation was below 2.5 ms")
+    return {
+        "candidate_kernel_steps": lengths,
+        "final_kernel_steps": lengths[-1],
+        "fastest_final_ns": fastest,
+    }
+
+
 def make_freeze(raw):
     validate_geometry(raw, pilot=True)
     spill.duration_lists(raw)
     validate_placement(raw)
-    if min(min_windows(raw)) < spill.PILOT_NS:
-        raise ValueError("A final pilot observation was below 2.5 ms")
-    by_key = {}
+    for point in raw["s"]:
+        pilot_trials(point, 1, control=True)
+    by_key = defaultdict(list)
     for point in raw["reload"]:
-        key = spill.reload_key(point)
-        by_key[key] = max(by_key.get(key, 0), point["steps"])
-    frozen = [p["steps"] for p in raw["s"]] + [by_key[spill.reload_key(p)] for p in raw["reload"]]
+        trial = pilot_trials(point, point["steps_per_schedule_unit"], control=False)
+        by_key[spill.reload_key(point)].append({"context": point["context"], **trial})
+
+    selected = {}
+    sizing = []
+    for (arm, warps, frame), contexts in by_key.items():
+        longest = max(item["final_kernel_steps"] for item in contexts)
+        selected[arm, warps, frame] = longest // spill.step_multiple(frame)
+        sizing.append(
+            {
+                "arm": arm,
+                "warps": warps,
+                "frame_bytes_per_thread": frame,
+                "selected_kernel_steps": longest,
+                "selected_contexts": [
+                    c["context"] for c in contexts if c["final_kernel_steps"] == longest
+                ],
+                "contexts": contexts,
+            }
+        )
+    frozen = [p["steps"] for p in raw["s"]] + [selected[spill.reload_key(p)] for p in raw["reload"]]
     schedule = "".join(f"{length}\n" for length in frozen)
     return schedule, {
         "mode": spill.MODE,
         "lengths": frozen,
+        "reload_sizing": sizing,
         "stack_limit": raw["stack_limits"][0],
         "resources": runtime_resources(raw),
         "schedule_sha256": hashlib.sha256(schedule.encode()).hexdigest(),
