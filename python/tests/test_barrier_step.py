@@ -3,6 +3,8 @@
 import json
 from pathlib import Path
 
+import pytest
+
 from microbench import barrier_step as bs
 from microbench import long_launch
 
@@ -37,6 +39,80 @@ def test_assembler_check_counts_the_loop():
     stray = bs.functions(sass_for(2, 64, ["LDG.E R7, [R8.64]"]))
     r = bs.check_instance(stray["_Z19barrier_step_kernelILi2ELi64EEvPfi"], 2, 64)
     assert r["status"] == "failed" and "LDG.E" in r["other"]
+
+
+# Unchanged instructions from the sm_89 B=0, W=512 instance of binary 96c95474.
+# This excerpt retains the actual branch targets and two FFMA instructions.
+ADA_EXIT = """
+        Function : _Z19barrier_step_kernelILi0ELi512EEvPfi
+        /*01a0*/                   MOV R3, 0x3dcccccd ;
+        /*01b0*/                   FFMA R3, R3, R0.reuse, 0.99989998340606689453 ;
+        /*21d0*/                   FFMA R15, R15, R0, 0.99989998340606689453 ;
+        /*21e0*/               @P0 CALL.REL.NOINC 0x2200 ;
+        /*21f0*/                   BRA 0x1b0 ;
+        /*2200*/                   I2FP.F32.S32 R0, UR4 ;
+        /*22a0*/               @P0 EXIT ;
+"""
+
+
+def check_ada_exit(sass):
+    instructions = next(iter(bs.functions(sass).values()))
+    return bs.check_instance(instructions, 0, 2)
+
+
+def test_ada_exit_is_reported_separately():
+    result = check_ada_exit(ADA_EXIT)
+    assert result == {
+        "status": "passed",
+        "bar_sync": 0,
+        "ffma": 2,
+        "other": ["BRA"],
+        "loop_instructions": 4,
+        "loop_exit_branch": {
+            "address": "0x21e0",
+            "predicate": "@P0",
+            "opcode": "CALL.REL.NOINC",
+            "target": "0x2200",
+        },
+    }
+
+
+@pytest.mark.parametrize(
+    ("old", "new"),
+    [
+        ("@P0 CALL", "CALL"),
+        ("CALL.REL.NOINC 0x2200", "CALL.REL.NOINC 0x22a0"),
+        ("MOV R3, 0x3dcccccd", "CALL.REL.NOINC 0x22a0"),
+        ("@P0 EXIT", "RET.REL.NODEC R2, 0x0"),
+        ("BRA 0x1b0", "@P1 BRA 0x1b0"),
+        ("CALL.REL.NOINC", "CALL.REL"),
+        ("BRA 0x1b0", "BRA 0x1a8"),
+        ("@P0 EXIT", "@P0 BRA 0x1b0"),
+    ],
+    ids=(
+        "no-predicate",
+        "wrong-target",
+        "second-call",
+        "return",
+        "predicated-back-edge",
+        "wrong-opcode",
+        "missing-loop-target",
+        "second-back-edge",
+    ),
+)
+def test_malformed_ada_exit_is_rejected(old, new):
+    result = check_ada_exit(ADA_EXIT.replace(old, new, 1))
+    assert result["status"] == "failed"
+    assert "loop_exit_branch" not in result
+
+
+def test_ada_exit_must_immediately_precede_the_back_edge():
+    sass = ADA_EXIT.replace("/*2200*/", "/*2210*/")
+    sass = sass.replace("0x2200 ;", "0x2210 ;")
+    sass = sass.replace("/*21f0*/                   BRA", "/*21f0*/ NOP ;\n        /*2200*/ BRA")
+    result = check_ada_exit(sass)
+    assert result["status"] == "failed"
+    assert "loop_exit_branch" not in result
 
 
 def test_freeze_keys_points_by_barriers_work_warps_and_grid():

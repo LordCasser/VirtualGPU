@@ -48,7 +48,7 @@ LOOP_EXTRA = (
 
 
 def functions(sass):
-    """{function name: [(address, opcode, text)]} from `cuobjdump -sass` output."""
+    """{function name: [(address, opcode, operands, predicate)]} from cuobjdump."""
     out, name = {}, None
     for line in sass.splitlines():
         m = re.match(r"\s*Function : (\S+)", line)
@@ -56,29 +56,68 @@ def functions(sass):
             name = m.group(1)
             out[name] = []
             continue
-        m = re.match(r"\s*/\*([0-9a-f]{4,})\*/\s+(?:@!?U?P\w+\s+)?([A-Z][A-Z0-9_.]*)(.*?);", line)
+        m = re.match(
+            r"\s*/\*([0-9a-f]{4,})\*/\s+(?:(@!?U?P\w+)\s+)?([A-Z][A-Z0-9_.]*)(.*?);",
+            line,
+        )
         if m and name:
-            out[name].append((int(m.group(1), 16), m.group(2), m.group(3).strip()))
+            out[name].append((int(m[1], 16), m[3], m[4].strip(), m[2]))
     return out
 
 
 def loop_body(instructions):
     """The instructions of the one backward branch's loop: from its target to the branch."""
     loops = []
-    for addr, op, text in instructions:
+    for addr, op, text, _ in instructions:
         m = re.search(r"0x([0-9a-f]+)", text) if op.startswith("BRA") else None
         if m and int(m.group(1), 16) < addr:
             loops.append((int(m.group(1), 16), addr))
     if len(loops) != 1:
         return None
     start, end = loops[0]
-    return [op for addr, op, _ in instructions if start <= addr <= end]
+    return [insn for insn in instructions if start <= insn[0] <= end]
+
+
+def loop_exit(instructions, body):
+    """Recognize the conditional sm_89 exit before the sole loop back edge."""
+    if len(body) < 2:
+        return None
+    call, back = body[-2:]
+    addr, op, operands, pred = call
+    back_addr, back_op, back_target, back_pred = back
+    if (
+        op != "CALL.REL.NOINC"
+        or not pred
+        or not re.fullmatch(r"@!?U?P\d+", pred)
+        or back_op != "BRA"
+        or back_pred is not None
+        or not re.fullmatch(r"0x[0-9a-f]+", back_target)
+        or int(back_target, 16) != body[0][0]
+    ):
+        return None
+    idx = instructions.index(back)
+    if addr + 16 != back_addr or idx + 1 == len(instructions):
+        return None
+    target = instructions[idx + 1][0]
+    if (
+        target != back_addr + 16
+        or not re.fullmatch(r"0x[0-9a-f]+", operands)
+        or int(operands, 16) != target
+        or sum(op.startswith("CALL") for _, op, _, _ in instructions) != 1
+        or any(op.startswith("RET") for _, op, _, _ in instructions)
+    ):
+        return None
+    return {"address": hex(addr), "predicate": pred, "opcode": op, "target": hex(target)}
 
 
 def check_instance(instructions, barriers, work):
-    body = loop_body(instructions)
-    if body is None:
+    loop = loop_body(instructions)
+    if loop is None:
         return {"status": "failed", "reason": "not exactly one loop"}
+    exit_branch = loop_exit(instructions, loop)
+    body = [op for _, op, _, _ in loop]
+    if exit_branch:
+        del body[-2]
     bars = sum(op.startswith("BAR.SYNC") for op in body)
     ffma = sum(op == "FFMA" for op in body)
     other = sorted({op for op in body if op != "FFMA" and not op.startswith("BAR.SYNC")})
@@ -89,7 +128,8 @@ def check_instance(instructions, barriers, work):
         "bar_sync": bars,
         "ffma": ffma,
         "other": other,
-        "loop_instructions": len(body),
+        "loop_instructions": len(loop),
+        **({"loop_exit_branch": exit_branch} if exit_branch else {}),
     }
 
 
