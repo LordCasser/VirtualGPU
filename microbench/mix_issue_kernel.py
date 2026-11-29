@@ -25,7 +25,7 @@ CUDA_HEADER = """#include <cuda_runtime.h>
 namespace mix_issue {
 struct Sample {
   uint64_t cycle_start, cycle_end, ns_start, ns_end;
-  uint32_t sm, checksum;
+  uint32_t sm, checksum, path_tag;
 };
 
 struct Inputs {
@@ -62,18 +62,23 @@ def emit_kernel(name, recipe):
         variables.append((var, opcode, seed, chain))
     indices = {(opcode, chain): f"%{i}" for i, (_, opcode, _, chain) in enumerate(variables)}
     offset = len(variables)
-    cycle_start, cycle_end, ns_start, ns_end, checksum, trips = range(offset, offset + 6)
+    cycle_start, cycle_end, ns_start, ns_end, checksum, tag, trips, salt, threshold = range(
+        offset, offset + 9
+    )
+    next_input = offset + 9
     source = {}
     for opcode in opcodes:
         fields = INPUT_FIELDS[opcode]
-        source[opcode] = tuple(range(offset + 6, offset + 6 + len(fields)))
-        offset += len(fields)
+        source[opcode] = tuple(range(next_input, next_input + len(fields)))
+        next_input += len(fields)
 
     # The counter, predicate and back edge are the only intended in-loop
     # non-payload work. Native lowering of IADD3 must fuse the two PTX adds.
     ptx = [
-        "{ .reg .s32 remaining; .reg .pred again; .reg .b32 tmp;",
+        "{ .reg .s32 remaining; .reg .pred again, upper; .reg .b32 tmp, hash, limit;",
         f"mov.s32 remaining, %{trips};",
+        f"mov.b32 hash, %{salt};",
+        f"mov.b32 limit, %{threshold};",
         f"mov.u64 %{cycle_start}, %%clock64;",
         f"mov.u64 %{ns_start}, %%globaltimer;",
         "mix_payload:",
@@ -92,18 +97,30 @@ def emit_kernel(name, recipe):
             "add.s32 remaining, remaining, -1;",
             "setp.gt.s32 again, remaining, 0;",
             "@again bra mix_payload;",
-            f"xor.b32 %{checksum}, %0, %{len(variables) - 1};"
-            if len(variables) > 1
-            else f"mov.b32 %{checksum}, %0;",
         ]
     )
-    if len(variables) > 2:
-        for i in range(1, len(variables) - 1):
-            ptx.append(f"xor.b32 %{checksum}, %{checksum}, %{i};")
+    for opcode in opcodes:
+        for _, chain in sorted(slot for slot in slots if slot[0] == opcode):
+            ptx.extend(
+                [
+                    "shf.l.wrap.b32 hash, hash, hash, 5;",
+                    f"xor.b32 hash, hash, {indices[opcode, chain]};",
+                ]
+            )
     ptx.extend(
         [
+            "setp.lt.u32 upper, hash, limit;",
+            "@upper bra mix_end_upper;",
             f"mov.u64 %{ns_end}, %%globaltimer;",
             f"mov.u64 %{cycle_end}, %%clock64;",
+            f"mov.u32 %{tag}, 0;",
+            "bra mix_end_join;",
+            "mix_end_upper:",
+            f"mov.u64 %{ns_end}, %%globaltimer;",
+            f"mov.u64 %{cycle_end}, %%clock64;",
+            f"mov.u32 %{tag}, 1;",
+            "mix_end_join:",
+            f"mov.b32 %{checksum}, hash;",
             "}",
         ]
     )
@@ -117,9 +134,10 @@ def emit_kernel(name, recipe):
             '"=l"(s.ns_start)',
             '"=l"(s.ns_end)',
             '"=r"(s.checksum)',
+            '"=r"(s.path_tag)',
         ]
     )
-    inputs = ['"r"(trip_count)']
+    inputs = ['"r"(trip_count)', '"r"(terminal_salt)', '"r"(terminal_threshold)']
     for opcode in opcodes:
         for field in INPUT_FIELDS[opcode]:
             operands = f"__uint_as_float(in.{field})" if opcode in FP_OPCODES else f"in.{field}"
@@ -127,7 +145,8 @@ def emit_kernel(name, recipe):
 
     lines = [
         f'extern "C" __global__ void {name}(',
-        "    const mix_issue::Inputs* inputs, mix_issue::Sample* output, int trip_count) {",
+        "    const mix_issue::Inputs* inputs, mix_issue::Sample* output, int trip_count,",
+        "    uint32_t terminal_salt, uint32_t terminal_threshold) {",
         "  const auto tid = blockIdx.x * blockDim.x + threadIdx.x;",
         "  const auto in = inputs[tid];",
     ]
