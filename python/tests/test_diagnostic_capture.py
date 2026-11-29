@@ -1,16 +1,19 @@
-"""CPU-only gate and compatibility checks for the two scheduled diagnostics."""
+"""CPU-only gate and compatibility checks for the scheduled diagnostics."""
 
 import json
 from pathlib import Path
 
 import pytest
 
-from microbench import barrier_step, local_bw
+from microbench import barrier_step, local_bw, sync_load_reuse
 
 ROOT = Path(__file__).resolve().parents[2]
 
 
-@pytest.fixture(params=(barrier_step, local_bw), ids=("barrier-step", "local-bw"))
+@pytest.fixture(
+    params=(barrier_step, local_bw, sync_load_reuse),
+    ids=("barrier-step", "local-bw", "sync-load-reuse"),
+)
 def harness(request):
     return request.param
 
@@ -159,9 +162,15 @@ def archived_capture(harness):
     )
 
 
+def judge(harness, record, profile):
+    if harness is sync_load_reuse:
+        return harness.judge(record)
+    return harness.judge(record, profile)
+
+
 def test_old_gb10_judge_result_is_unchanged(harness):
     old, expected, profile = archived_capture(harness)
-    assert json.loads(json.dumps(harness.judge(old, profile))) == expected
+    assert json.loads(json.dumps(judge(harness, old, profile))) == expected
 
 
 @pytest.mark.parametrize("rule", (1, 2, 3))
@@ -171,10 +180,10 @@ def test_discrete_rule_failure_is_still_judged_without_replacement(
     old, _, profile = archived_capture(harness)
     raws = [row["raw"] for row in old["runs"] if row["valid"]]
     point = raws[0]["points"][0]
-    if harness is barrier_step:
-        allocations = [point["launch_ns_samples"]]
-    else:
+    if harness is local_bw:
         allocations = point["allocation_launch_ns"]
+    else:
+        allocations = [point["launch_ns_samples"]]
     launches = allocations[0]
     if rule == 1:
         split = len(launches) // 2
@@ -186,7 +195,7 @@ def test_discrete_rule_failure_is_still_judged_without_replacement(
             samples[:] = [2 * value for value in samples]
     binary, target, events = stub_capture(monkeypatch, tmp_path, harness, False, formal_raws=raws)
     record = harness.capture(binary, target)
-    out = harness.judge(record, profile)
+    out = judge(harness, record, profile)
     assert events.count("formal") == 3
     assert out["status"] == "judged"
     if harness is barrier_step:
@@ -194,9 +203,13 @@ def test_discrete_rule_failure_is_still_judged_without_replacement(
         config = out["configurations"][f"W{work}_w{warps}_g{grid}"]
         assert point["barriers_per_step"] in config["failing_points"]
         assert config["count"].startswith("not resolved")
-    else:
+    elif harness is local_bw:
         key = "/".join(map(str, harness.key(point)))
         assert out["points"][key]["fails_a_rule"]
+    else:
+        key = "/".join(map(str, harness.key(point)))
+        assert out["levels"][point["level"]]["failing_points"][key] == f"rule {rule}"
+        assert out["levels"][point["level"]]["l1_reuse"] == "not resolved: a point fails a rule"
 
 
 def test_discrete_launch_floor_failure_stops_without_replacement(monkeypatch, tmp_path, harness):

@@ -1,4 +1,4 @@
-"""Shared pilot and process gates for the barrier-step and local-bw diagnostics."""
+"""Shared pilot and process gates for scheduled diagnostics."""
 
 import hashlib
 import json

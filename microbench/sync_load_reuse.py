@@ -10,9 +10,7 @@ not part of a profile. Run `capture` under the GPU lock.
 from __future__ import annotations
 
 import argparse
-import hashlib
 import json
-import os
 import statistics as st
 import sys
 from pathlib import Path
@@ -20,8 +18,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import capture_posthoc  # noqa: E402
-import host_quiet  # noqa: E402
-import long_launch  # noqa: E402
+import diagnostic_capture  # noqa: E402
 
 MODE = "sync-load-reuse"
 PROCESSES = 3
@@ -29,41 +26,8 @@ SHOWN = 0.05  # disjoint at least 5% slower than shared
 SAME = 0.02  # differences under 2%
 
 
-def bench(binary, schedule, samples, warmup, probe):
-    cmd = [str(binary), "--mode", MODE, "--samples", str(samples), "--warmup", str(warmup)]
-    return cmd + ["--launch-schedule", str(schedule)] + (["--clock-probe"] if probe else [])
-
-
 def capture(binary, run_dir):
-    run_dir.mkdir(parents=True, exist_ok=False)
-    gate = host_quiet.wait_for_quiet_host([os.getpid()])
-    pilot = host_quiet.run_traced(bench(binary, "pilot", 3, 1, False))
-    pilot_raw = json.loads(pilot.pop("stdout"))
-    (run_dir / "pilot.json").write_text(json.dumps(pilot_raw) + "\n")
-    schedule, record = long_launch.freeze(MODE, pilot_raw)
-    (run_dir / f"{MODE}.schedule").write_text(schedule, newline="\n")
-    (run_dir / f"{MODE}.freeze.json").write_text(json.dumps(record) + "\n")
-    runs, replaced = [], False
-    while len([r for r in runs if r["valid"]]) < PROCESSES:
-        run = host_quiet.run_traced(bench(binary, run_dir / f"{MODE}.schedule", 15, 3, True))
-        raw = json.loads(run.pop("stdout"))
-        long_launch.verify(record, raw)
-        valid = run["host_check"]["status"] == "passed"
-        runs.append(
-            {"process": len(runs), "valid": valid, "host_check": run["host_check"], "raw": raw}
-        )
-        if not valid:
-            if replaced:
-                break
-            replaced = True
-    out = {
-        "binary_sha256": hashlib.sha256(Path(binary).read_bytes()).hexdigest(),
-        "host_quiet_gate": gate,
-        "pilot_host_check": pilot["host_check"],
-        "runs": runs,
-    }
-    (run_dir / "capture.json").write_text(json.dumps(out) + "\n")
-    return out
+    return diagnostic_capture.capture(binary, run_dir, MODE, PROCESSES)
 
 
 def key(p):
