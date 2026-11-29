@@ -13,31 +13,15 @@ from itertools import product
 from pathlib import Path
 
 from microbench.mix_issue_kernel import CUDA_HEADER, emit_kernel
-from microbench.mix_issue_points import BODY_SIZES, MOTIFS, OPCODES, PAIRS
-
-MIX_RATIOS = ((1, 3), (1, 1), (3, 1))
-TOTAL_MIX_CHAINS = (4, 8)
-PURE_CHAINS = (1, 2, 4, 8)
-
-
-def balanced_recipe(opcodes, ratio, total_chains, body):
-    """Emit the registered source motif and independent per-opcode round robins."""
-    if body not in BODY_SIZES:
-        raise ValueError("body must have a registered size")
-    if len(opcodes) == 1:
-        if opcodes[0] not in OPCODES or ratio != (1,) or total_chains not in PURE_CHAINS:
-            raise ValueError("unregistered pure shape")
-    elif opcodes not in PAIRS or ratio not in MIX_RATIOS or total_chains not in TOTAL_MIX_CHAINS:
-        raise ValueError("unregistered mixed shape")
-    quotas = tuple(total_chains * part // sum(ratio) for part in ratio)
-    states = [0] * len(opcodes)
-    recipe = []
-    motif = MOTIFS[ratio]
-    for i in range(body):
-        j = motif[i % len(motif)]
-        recipe.append((opcodes[j], states[j]))
-        states[j] = (states[j] + 1) % quotas[j]
-    return tuple(recipe)
+from microbench.mix_issue_points import (
+    BODY_SIZES,
+    MIX_RATIOS,
+    OPCODES,
+    PAIRS,
+    PURE_CHAINS,
+    TOTAL_MIX_CHAINS,
+    balanced_recipe,
+)
 
 
 def static_matrix():

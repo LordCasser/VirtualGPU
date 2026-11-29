@@ -16,12 +16,15 @@ from microbench.mix_issue_reduce import (
 )
 
 TOKEN = "a" * 64
+STATIC = b'{"type": "mix-issue-static-qualification-v1", "decision": "full"}'
+SELECTION = {"mode": "full", "static_qualification_sha256": digest(STATIC)}
 
 
 def archive(tmp_path, phase, *, wrong_schedule=False, stopped=False, missing_amendment=False):
     device = "rtx4070"
     run_dir = tmp_path / phase / device
     run_dir.mkdir(parents=True)
+    (run_dir / "static-qualification.json").write_bytes(STATIC)
 
     def write(name, data):
         (run_dir / name).write_bytes(content := json.dumps(data).encode())
@@ -32,7 +35,7 @@ def archive(tmp_path, phase, *, wrong_schedule=False, stopped=False, missing_ame
 
     schedule = [
         {"point": key, "body": body, "trips": 2048}
-        for key, body in sorted(physical_inventory(phase))
+        for key, body in sorted(physical_inventory(phase, selection=SELECTION))
     ]
     registration = registration_manifest()
     if missing_amendment:
@@ -77,6 +80,7 @@ def archive(tmp_path, phase, *, wrong_schedule=False, stopped=False, missing_ame
     )
     manifest = {
         **header("capture"),
+        "inventory_selection": SELECTION,
         "schedule_sha256": schedule_sha,
         "binary_sha256": TOKEN,
         "code_sha256": TOKEN,
@@ -146,10 +150,11 @@ def test_reduction_is_typed_bound_and_never_reads_other_phase(
     result = reducer(local, "rtx4070")
     assert result["type"] == artifact_type(phase, "reduction")
     assert result["status"] == "qualified"
+    assert result["inventory_selection"] == SELECTION
     assert result["bindings"]["prediction_sha256"] == (TOKEN if phase == JUDGMENT else None)
     assert result["bindings"]["binary_sha256"] == TOKEN
     assert len(result["bindings"]["raw_sha256"]) == 5
-    assert len(result["rows"]) == len(physical_inventory(phase)) // 2
+    assert len(result["rows"]) == len(physical_inventory(phase, selection=SELECTION)) // 2
     assert set(row["median"] for row in result["rows"].values()) == {1.0}
     assert all(row["short_process_medians"] == [1.0] * 5 for row in result["rows"].values())
     assert set(row["short_median"] for row in result["rows"].values()) == {1.0}
@@ -174,6 +179,16 @@ def test_tampering_is_rejected_before_data_can_be_reduced(tmp_path):
 def test_self_consistent_registration_cannot_omit_amendment(tmp_path):
     directory = archive(tmp_path, CALIBRATION, missing_amendment=True)
     with pytest.raises(ValueError, match="omits, changes or reorders"):
+        reduce_calibration(directory, "rtx4070")
+
+
+def test_reduction_rejects_wrong_selection_even_with_a_matching_digest(tmp_path):
+    directory = archive(tmp_path, CALIBRATION)
+    manifest_path = directory / "capture-manifest.json"
+    manifest = json.loads(manifest_path.read_bytes())
+    manifest["inventory_selection"]["mode"] = "one_to_one"
+    manifest_path.write_text(json.dumps(manifest))
+    with pytest.raises(ValueError, match="does not match the static qualification"):
         reduce_calibration(directory, "rtx4070")
 
 

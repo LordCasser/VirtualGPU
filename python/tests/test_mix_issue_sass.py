@@ -7,12 +7,17 @@ import pytest
 
 from microbench.mix_issue_kernel import emit_kernel
 from microbench.mix_issue_sass import (
+    CHECKS,
     Insn,
     condition_matches,
+    inspect_body,
+    parameter_locations,
+    parse,
     prove_chains,
     prove_local_ratio,
     prove_terminal,
     select_inventory,
+    validate_pair_terminals,
 )
 from microbench.mix_issue_static import static_matrix
 
@@ -162,23 +167,168 @@ def test_only_unequal_local_ratio_failures_allow_the_fallback():
     variants = static_matrix()
     records = {
         arch: {
-            name: {"ratio": spec["ratio"], "errors": [], "bad_blocks": []}
+            name: {
+                "ratio": spec["ratio"],
+                "errors": [],
+                "bad_blocks": [],
+                "checks": dict.fromkeys(CHECKS, "passed"),
+            }
             for name, spec in variants.items()
         }
         for arch in ("sm_89", "sm_121")
     }
     unequal = "mix_ffma_lop3_r13_c4_b256"
     balanced = "mix_ffma_lop3_r11_c4_b256"
-    assert select_inventory(records)["mode"] == "full"
+    assert select_inventory(records)["decision"] == "full"
     records["sm_121"][unequal]["bad_blocks"] = [0]
-    assert select_inventory(records)["mode"] == "one_to_one"
+    records["sm_121"][unequal]["checks"]["local_ratio"] = "failed"
+    assert select_inventory(records)["decision"] == "1:1-only"
     records["sm_89"][unequal]["errors"] = ["cross-opcode RAW edge"]
     blocked = select_inventory(records)
-    assert blocked["status"] == "blocked"
+    assert blocked["decision"] == "stop"
     assert "mode" not in blocked
     records["sm_89"][unequal]["errors"] = []
     records["sm_89"][balanced]["bad_blocks"] = [1]
-    assert select_inventory(records)["status"] == "blocked"
+    records["sm_89"][balanced]["checks"]["local_ratio"] = "failed"
+    assert select_inventory(records)["decision"] == "stop"
     records["sm_121"].pop(unequal)
     with pytest.raises(ValueError, match="complete"):
         select_inventory(records)
+
+
+def test_static_selection_stops_for_pure_or_unverifiable_even_after_an_unequal_flag():
+    variants = static_matrix()
+    records = {
+        arch: {
+            name: {
+                "ratio": spec["ratio"],
+                "errors": [],
+                "bad_blocks": [],
+                "checks": dict.fromkeys(CHECKS, "passed"),
+            }
+            for name, spec in variants.items()
+        }
+        for arch in ("sm_89", "sm_121")
+    }
+    unequal = records["sm_121"]["mix_ffma_lop3_r13_c4_b256"]
+    unequal["bad_blocks"] = [1]
+    unequal["checks"]["local_ratio"] = "failed"
+    pure = records["sm_89"]["mix_ffma_r1_c1_b256"]
+    pure["bad_blocks"] = [1]
+    assert select_inventory(records)["decision"] == "stop"
+    pure["bad_blocks"] = []
+    pure["checks"] = {"terminal": "unverified"}
+    assert select_inventory(records)["decision"] == "stop"
+
+
+def synthetic_body(*, call=False):
+    rows = terminal_rows()
+    prelude, tail = rows[:5], rows[7:]
+    body = [instruction(0x50 + 16 * i, "FADD", "R4, R4, R41") for i in range(8)]
+    pc = 0xD0
+    body += [
+        instruction(pc, "IADD3", "R42, R42, -0x1, RZ"),
+        instruction(pc + 16, "ISETP.LT.AND", "P0, PT, RZ, R42, PT"),
+    ]
+    if call:
+        body += [
+            instruction(pc + 32, "CALL.REL.NOINC", f"{pc + 64:#x}", "@!P0"),
+            instruction(pc + 48, "BRA", "0x50"),
+        ]
+    else:
+        body.append(instruction(pc + 32, "BRA", "0x50", "@P0"))
+    shift = body[-1].pc + 16 - tail[0].pc
+    shifted = [
+        replace(
+            r,
+            pc=r.pc + shift,
+            args=f"{int(r.args, 16) + shift:#x}" if r.op == "BRA" else r.args,
+        )
+        for r in tail
+    ]
+    return prelude + body + shifted
+
+
+def printable(rows, resources):
+    body = "\n".join(
+        f"/*{r.pc:04x}*/ {r.pred} {r.op} {r.args} ; /* 0x1234 */\n/* 0x5678 */" for r in rows
+    )
+    return f"Function synthetic:\n  {resources}\n\tFunction : synthetic\n{body}\n"
+
+
+def inspect_fixture(rows, arch, resources="REG:40 STACK:0 LOCAL:0"):
+    parsed, usage, malformed = parse(printable(rows, resources))
+    assert not malformed
+    spec = {"opcodes": ["FADD"], "ratio": [1], "body": 8, "chains": 1, "recipe": [("FADD", 0)] * 8}
+    return inspect_body(
+        parsed["synthetic"],
+        usage["synthetic"],
+        spec,
+        arch,
+        {"salt": "c[0x0][0x174]", "threshold": "c[0x0][0x178]"},
+    )
+
+
+@pytest.mark.parametrize(("arch", "call"), [("sm_89", True), ("sm_121", False)])
+def test_handwritten_disassembly_checks_every_requirement(arch, call):
+    result = inspect_fixture(synthetic_body(call=call), arch)
+    assert not result["errors"]
+    assert result["checks"]["terminal_pair"] == "unverified"
+    assert all(
+        value == "passed" for key, value in result["checks"].items() if key != "terminal_pair"
+    )
+
+
+def test_disassembly_preserves_separate_errors_and_unverified_checks():
+    rows = synthetic_body(call=True)
+    call_index = next(i for i, r in enumerate(rows) if r.op.startswith("CALL"))
+    rows[call_index] = replace(rows[call_index], pred="@P0")
+    rows[7] = replace(rows[7], args="R4, R4, RZ")
+    result = inspect_fixture(rows, "sm_121", resources="REG:40 STACK:16 LOCAL:4")
+    assert len(result["errors"]) >= 4
+    assert result["checks"]["counts"] == "passed"
+    assert result["checks"]["operands"] == "unverified"
+    assert result["checks"]["terminal"] == "unverified"
+
+
+def test_missing_back_edge_does_not_admit_other_checks():
+    rows = synthetic_body()
+    index = next(i for i, r in enumerate(rows) if r.op == "BRA")
+    rows[index] = replace(rows[index], args=f"{rows[index].pc + 16:#x}")
+    result = inspect_fixture(rows, "sm_121")
+    assert "not exactly one loop back edge" in result["errors"]
+    assert result["checks"]["resources"] == "passed"
+    assert result["checks"]["raw"] == "unverified"
+
+
+def test_public_parameter_layout_requires_both_distinct_32_bit_ordinals():
+    fake = """  2 100 17c 0 4 PROGBITS 42 0 d3 .nv.constant0.synthetic
+
+.nv.info.synthetic
+    Attribute: EIATTR_CBANK_PARAM_SIZE
+    Format: EIFMT_HVAL
+    Value: 0x1c
+    Value: Index : 0x0 Ordinal : 0x0 Offset : 0x0 Size : 0x8
+    Value: Index : 0x0 Ordinal : 0x1 Offset : 0x8 Size : 0x8
+    Value: Index : 0x0 Ordinal : 0x2 Offset : 0x10 Size : 0x4
+    Value: Index : 0x0 Ordinal : 0x3 Offset : 0x14 Size : 0x4
+    Value: Index : 0x0 Ordinal : 0x4 Offset : 0x18 Size : 0x4
+"""
+    assert parameter_locations(fake) == {
+        "synthetic": {"salt": "c[0x0][0x174]", "threshold": "c[0x0][0x178]"},
+    }
+    assert not parameter_locations(fake.replace("Offset : 0x18", "Offset : 0x14"))
+
+
+def test_mismatching_terminal_bodies_fail_both_variants():
+    variants = {"point_b256": {"body": 256}, "point_b512": {"body": 512}}
+    before = terminal(terminal_rows())
+    results = {
+        name: {"errors": [], "checks": {"terminal_pair": "unverified"}, "terminal": before.copy()}
+        for name in variants
+    }
+    validate_pair_terminals(variants, results)
+    assert all(row["checks"]["terminal_pair"] == "passed" for row in results.values())
+    results["point_b512"]["terminal"]["fold"] = ["MOV"]
+    validate_pair_terminals(variants, results)
+    assert all(row["checks"]["terminal_pair"] == "failed" for row in results.values())

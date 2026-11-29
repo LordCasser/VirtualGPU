@@ -13,9 +13,12 @@ from microbench.mix_issue_points import (
     points,
 )
 
+FULL = {"mode": "full", "static_qualification_sha256": "a" * 64}
+FALLBACK = {"mode": "one_to_one", "static_qualification_sha256": "b" * 64}
+
 
 def test_phase_inventories_are_disjoint_in_ids_and_work():
-    calibration, judgment = points(CALIBRATION), points(JUDGMENT)
+    calibration, judgment = points(CALIBRATION, selection=FULL), points(JUDGMENT, selection=FULL)
     assert Counter(p.kind for p in calibration) == {"throughput": 30, "latency": 5}
     assert Counter(p.kind for p in judgment) == {"mixed": 120, "regression": 20}
     assert not {p.id for p in calibration} & {p.id for p in judgment}
@@ -24,21 +27,25 @@ def test_phase_inventories_are_disjoint_in_ids_and_work():
         return (point.opcodes, point.ratio, point.warps, point.chains)
 
     assert len({logical_work(p) for p in calibration + judgment}) == 175
-    assert len(physical_inventory(CALIBRATION)) == 70
-    assert len(physical_inventory(JUDGMENT)) == 280
-    assert not physical_inventory(CALIBRATION) & physical_inventory(JUDGMENT)
+    assert len(physical_inventory(CALIBRATION, selection=FULL)) == 70
+    assert len(physical_inventory(JUDGMENT, selection=FULL)) == 280
+    assert not physical_inventory(CALIBRATION, selection=FULL) & physical_inventory(
+        JUDGMENT, selection=FULL
+    )
 
 
 @pytest.mark.parametrize(
     ("phase", "budgets"), [(CALIBRATION, (3, 10, 3)), (JUDGMENT, (14, 42, 14))]
 )
 def test_per_stream_budgets(phase, budgets):
-    n = len(physical_inventory(phase))
+    n = len(physical_inventory(phase, selection=FULL))
     assert tuple(allowed_failures(fraction, n) for fraction in (0.05, 0.15, 0.05)) == budgets
 
 
 def test_amended_pairs_and_strata():
-    counts = Counter((p.opcodes, p.chains) for p in points(JUDGMENT) if p.kind == "mixed")
+    counts = Counter(
+        (p.opcodes, p.chains) for p in points(JUDGMENT, selection=FULL) if p.kind == "mixed"
+    )
     assert set(counts) == {
         (pair, chains)
         for pair in (
@@ -48,7 +55,7 @@ def test_amended_pairs_and_strata():
             ("IADD3", "LOP3"),
             ("FADD", "LOP3"),
         )
-        for chains in (1, 8)
+        for chains in (4, 8)
     }
     assert set(counts.values()) == {12}
 
@@ -56,7 +63,7 @@ def test_amended_pairs_and_strata():
 def test_every_recipe_has_exact_order_and_separate_round_robin_chains():
     expected = {(1,): "A", (1, 3): "ABBB", (1, 1): "ABAB", (3, 1): "AAAB"}
     for phase in (CALIBRATION, JUDGMENT):
-        for point in points(phase):
+        for point in points(phase, selection=FULL):
             for body in BODY_SIZES:
                 code = point.recipe(body)
                 seen = Counter()
@@ -64,13 +71,42 @@ def test_every_recipe_has_exact_order_and_separate_round_robin_chains():
                 assert len(code) == body
                 for i, (op, chain) in enumerate(code):
                     assert op == point.opcodes["AB".index(motif[i % len(motif)])]
-                    assert chain == seen[op] % point.chains
+                    chain_count = (
+                        point.chains * point.ratio[point.opcodes.index(op)] // sum(point.ratio)
+                    )
+                    assert chain == seen[op] % chain_count
                     seen[op] += 1
-                assert all(count % point.chains == 0 for count in seen.values())
+                assert set(Counter(code).values()) == {body // point.chains}
 
 
 def test_unregistered_phase_and_body_are_rejected():
     with pytest.raises(ValueError, match="phase"):
-        points("all")
+        points("all", selection=FULL)
     with pytest.raises(ValueError, match="body size"):
-        points(CALIBRATION)[0].recipe(128)
+        points(CALIBRATION, selection=FULL)[0].recipe(128)
+
+
+def test_fallback_uses_same_strata_and_has_disjoint_geometry():
+    fallback = points(JUDGMENT, selection=FALLBACK)
+    assert len(fallback) == 60
+    assert len(physical_inventory(JUDGMENT, selection=FALLBACK)) == 120
+    assert tuple(allowed_failures(p, 120) for p in (0.05, 0.15, 0.05)) == (6, 18, 6)
+    sizes = Counter(point.stratum_id for point in fallback if point.kind == "mixed")
+    assert len(sizes) == 10 and set(sizes.values()) == {4}
+    assert all(p.ratio == (1, 1) for p in fallback if p.kind == "mixed")
+    assert points(CALIBRATION, selection=FALLBACK) == points(CALIBRATION, selection=FULL)
+    assert all(p.stratum_id is None for p in fallback if p.kind == "regression")
+    assert not (
+        physical_inventory(CALIBRATION, selection=FALLBACK)
+        & physical_inventory(JUDGMENT, selection=FALLBACK)
+    )
+
+
+def test_points_never_select_a_plan_from_a_stop_or_malformed_receipt():
+    for selection in (
+        {"mode": "stop", "static_qualification_sha256": "a" * 64},
+        {"mode": "full", "static_qualification_sha256": "not a digest"},
+        {"mode": "full"},
+    ):
+        with pytest.raises(ValueError, match="approved static"):
+            points(JUDGMENT, selection=selection)

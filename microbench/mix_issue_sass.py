@@ -16,6 +16,18 @@ TARGETS = ("sm_89", "sm_121")
 RAW_OPS = {"FFMA": 3, "FMUL": 2, "FADD": 2, "IADD3": 3, "LOP3.LUT": 3}
 REG = re.compile(r"U?R\d+")
 TIMER = {"SR_CLOCKLO", "SR_GLOBALTIMERLO"}
+CHECKS = (
+    "resources",
+    "loop",
+    "control",
+    "call",
+    "operands",
+    "counts",
+    "local_ratio",
+    "raw",
+    "terminal",
+    "terminal_pair",
+)
 
 INSTRUCTION = re.compile(
     r"^\s*/\*([0-9a-f]+)\*/\s+(?:(@!?U?P\d+)\s+)?"
@@ -45,6 +57,7 @@ class Insn:
 def parse(text):
     header = re.split(r"^\s*Function : (\w+)\s*$", text, flags=re.M)
     result = {}
+    malformed = set()
     for name, body in zip(header[1::2], header[2::2], strict=True):
         parsed = [
             Insn(int(pc, 16), pred, op, args.strip(), lo, hi)
@@ -52,12 +65,10 @@ def parse(text):
         ]
         expected = len(re.findall(r"^\s*/\*[0-9a-f]+\*/", body, flags=re.M))
         if len(parsed) != expected:
-            raise ValueError(f"missing instruction or encoding: {name} ({len(parsed)}/{expected})")
+            malformed.add(name)
         result[name] = parsed
     resources = dict(re.findall(r"^\s*Function (\w+):\s*\n\s*(REG:[^\n]+)$", text, flags=re.M))
-    if result.keys() != resources.keys():
-        raise ValueError("missing per-kernel resources")
-    return result, resources
+    return result, resources, malformed
 
 
 def branch_target(insn):
@@ -354,7 +365,10 @@ def marker_path(rows, first, data, checksum, label):
 
 def prove_terminal(rows, start, back, currents, written, parameters):
     before = [r for r in rows if r.pc < start]
-    if [r.operands[-1] for r in before if clock(r)] != ["SR_CLOCKLO", "SR_GLOBALTIMERLO"]:
+    starts = [r for r in before if clock(r)]
+    if [r.operands[-1] for r in starts] != ["SR_CLOCKLO", "SR_GLOBALTIMERLO"] or not any(
+        r.op.startswith("BAR.SYNC") and r.pc < starts[0].pc for r in before
+    ):
         raise ValueError("start timers do not bracket the payload")
     if any(r.op.startswith(("BRA", "CALL", "EXIT")) for r in before):
         raise ValueError("unverified path into the repeated body")
@@ -429,12 +443,19 @@ def inspect_body(rows, resources, spec, arch, parameters):
         "chains": spec["chains"],
         "body": spec["body"],
         "native_loop": [],
+        "checks": dict.fromkeys(CHECKS, "unverified"),
     }
+    checks = receipt["checks"]
     if any(not re.search(rf"\b{field}:0\b", resources) for field in ("STACK", "LOCAL")):
         errors.append("nonzero or unverified STACK/LOCAL")
+    else:
+        checks["resources"] = "passed"
     calls = [r for r in rows if r.op.startswith("CALL")]
-    if any(r.op.startswith("RET") for r in rows):
+    has_ret = any(r.op.startswith("RET") for r in rows)
+    if has_ret:
         errors.append("RET is forbidden")
+    elif not calls:
+        checks["call"] = "passed"
     if calls and (arch != "sm_89" or len(calls) != 1):
         errors.append("CALL outside the single sm_89 loop-exit exception")
 
@@ -458,12 +479,17 @@ def inspect_body(rows, resources, spec, arch, parameters):
         errors.append("loop listing does not cover its contiguous instruction addresses")
         return receipt
 
+    checks["loop"] = "passed"
     counters = [r for r in loop if is_counter(r)]
     compares = [r for r in loop if re.fullmatch(r"U?ISETP\.(LT|GT|NE|GE|LE|EQ)\.AND", r.op)]
     handled = {r.pc for r in [*counters, *compares, back, *calls]}
     payload = [r for r in loop if r.pc not in handled]
     if any(r.op not in RAW_OPS for r in payload):
         errors.append("a repeated non-payload operation is not permitted")
+    elif any(parse_payload(r) is None for r in payload):
+        errors.append("a payload operation has unverified operands")
+    else:
+        checks["operands"] = "passed"
     if len(counters) != 1 or len(compares) != 1 or counters[0].pc >= compares[0].pc:
         errors.append("unverified loop counter and compare")
     elif calls:
@@ -472,6 +498,7 @@ def inspect_body(rows, resources, spec, arch, parameters):
         if not (
             arch == "sm_89"
             and len(calls) == 1
+            and not has_ret
             and call.op == "CALL.REL.NOINC"
             and rows[idx - 1] == call
             and call.pc + 16 == back.pc
@@ -483,16 +510,22 @@ def inspect_body(rows, resources, spec, arch, parameters):
             and condition_matches(compares[0], counters[0], guard(call), exit_if_taken=True)
         ):
             errors.append("unverified sm_89 CALL exit structure or predicate")
+        else:
+            checks["call"] = checks["control"] = "passed"
     elif not condition_matches(compares[0], counters[0], guard(back), exit_if_taken=False):
         errors.append("unverified ordinary loop branch predicate")
+    else:
+        checks["control"] = "passed"
 
     try:
         receipt["blocks"], flags = prove_local_ratio(payload, spec)
         ratio_failures.extend(flags)
+        checks["counts"] = "passed"
+        checks["local_ratio"] = "failed" if flags else "passed"
     except ValueError as error:
         errors.append(str(error))
 
-    if any(r.op not in RAW_OPS for r in payload):
+    if checks["operands"] != "passed":
         return receipt
     try:
         currents, receipt["raw_chains"] = prove_chains(payload, spec)
@@ -500,7 +533,15 @@ def inspect_body(rows, resources, spec, arch, parameters):
         written.update(r.operands[0] for r in counters)
         if any(r.operands[0] in {src for p in payload for src in p.operands[1:]} for r in counters):
             raise ValueError("loop counter overwrites a payload operand")
+        checks["raw"] = "passed"
+    except ValueError as error:
+        errors.append(str(error))
+        return receipt
+    try:
+        if parameters is None:
+            raise ValueError("unverified runtime kernel parameter locations")
         receipt["terminal"] = prove_terminal(rows, start, back, currents, written, parameters)
+        checks["terminal"] = "passed"
     except ValueError as error:
         errors.append(str(error))
     return receipt
@@ -515,8 +556,10 @@ def validate_pair_terminals(variants, results):
         if a is None or b is None:
             continue
         keys = ("fold", "comparison", "branch", "taken", "fallthrough")
-        if any(a[key] != b[key] for key in keys):
-            for key in (name, partner):
+        same = all(a[key] == b[key] for key in keys)
+        for key in (name, partner):
+            results[key]["checks"]["terminal_pair"] = "passed" if same else "failed"
+            if not same:
                 results[key]["errors"].append("256/512 terminal structures differ")
 
 
@@ -524,22 +567,104 @@ def select_inventory(architectures):
     if set(architectures) != set(TARGETS):
         raise ValueError("static selection requires both architectures")
     unequal_failures = False
-    expected_names = static_matrix().keys()
+    expected = static_matrix()
+    expected_names = expected.keys()
     if any(receipts.keys() != expected_names for receipts in architectures.values()):
         raise ValueError("static selection requires the complete checked matrix")
     for receipts in architectures.values():
-        for row in receipts.values():
+        for name, row in receipts.items():
             if row["errors"]:
-                return {"status": "blocked", "reason": "non-ratio or unverified requirement"}
+                return {"decision": "stop", "reason": "non-ratio or unverified requirement"}
+            checks = dict.fromkeys(CHECKS, "passed")
+            if row["bad_blocks"]:
+                checks["local_ratio"] = "failed"
+            if row.get("checks") != checks or tuple(row["ratio"]) != expected[name]["ratio"]:
+                return {"decision": "stop", "reason": "incomplete or unverified requirements"}
             if row["bad_blocks"]:
                 if list(row["ratio"]) not in ([1, 3], [3, 1]):
-                    return {"status": "blocked", "reason": "pure or 1:1 requirement failed"}
+                    return {"decision": "stop", "reason": "pure or 1:1 requirement failed"}
                 unequal_failures = True
-    return {"status": "qualified", "mode": "one_to_one" if unequal_failures else "full"}
+    return {"decision": "1:1-only" if unequal_failures else "full"}
 
 
 def _digest(data):
     return hashlib.sha256(data).hexdigest()
+
+
+def parameter_locations(text):
+    """Resolve public CUDA ELF parameter ordinals using the constant-section size."""
+    constant_sizes = {
+        name: int(size, 16)
+        for size, name in re.findall(
+            r"^\s*[0-9a-f]+\s+[0-9a-f]+\s+([0-9a-f]+)\b[^\n]*?\.nv\.constant0\.(\w+)\s*$",
+            text,
+            flags=re.M,
+        )
+    }
+    headers = re.split(r"^\s*\.nv\.info\.(\w+)\s*$", text, flags=re.M)
+    result = {}
+    for name, info in zip(headers[1::2], headers[2::2], strict=True):
+        # End at the next bare ELF section header, including non-info sections.
+        info = re.split(r"^\s*\.[^\s]+\s*$", info, maxsplit=1, flags=re.M)[0]
+        area = re.findall(
+            r"Attribute:\s+EIATTR_CBANK_PARAM_SIZE\s+Format:[^\n]+\n\s*Value:\s*(0x[0-9a-f]+)",
+            info,
+        )
+        entries = re.findall(
+            r"Ordinal\s*:\s*(0x[0-9a-f]+)\s+Offset\s*:\s*(0x[0-9a-f]+)\s+Size\s*:\s*(0x[0-9a-f]+)",
+            info,
+        )
+        offsets = {int(i, 16): (int(off, 16), int(size, 16)) for i, off, size in entries}
+        if (
+            len(area) != 1
+            or len(entries) != 5
+            or offsets != {0: (0, 8), 1: (8, 8), 2: (16, 4), 3: (20, 4), 4: (24, 4)}
+        ):
+            continue
+        area_bytes = int(area[0], 16)
+        base = constant_sizes.get(name, 0) - area_bytes
+        if area_bytes < 28 or base <= 0 or base % 8:
+            continue
+        result[name] = {
+            "salt": f"c[0x0][0x{base + offsets[3][0]:x}]",
+            "threshold": f"c[0x0][0x{base + offsets[4][0]:x}]",
+        }
+    return result
+
+
+def inspect_target(inputs, arch, expected):
+    directory = inputs / arch
+    text = (directory / "sass.txt").read_bytes()
+    elf = (directory / "elf.txt").read_bytes()
+    if set(re.findall(rb"\bcode for (sm_\d+[a-z]?)\b", text)) != {arch.encode()}:
+        raise ValueError(f"{arch}: disassembly has the wrong target")
+    rows, resources, malformed = parse(text.decode())
+    parameters = parameter_locations(elf.decode())
+    result = {}
+    for name, spec in expected.items():
+        try:
+            receipt = inspect_body(
+                rows.get(name, []), resources.get(name, ""), spec, arch, parameters.get(name)
+            )
+        except (IndexError, TypeError, ValueError) as error:
+            receipt = {
+                "errors": [f"unverifiable decoded function: {error}"],
+                "checks": dict.fromkeys(CHECKS, "unverified"),
+                "bad_blocks": [],
+                "ratio": spec["ratio"],
+            }
+        if name not in rows or name in malformed:
+            receipt["errors"].append("missing function or incomplete SASS encoding")
+        result[name] = receipt
+    validate_pair_terminals(expected, result)
+    unexpected = sorted(rows.keys() - expected.keys())
+    if unexpected:
+        raise ValueError(f"{arch}: unexpected disassembly functions: {unexpected}")
+    return result, {
+        "binary_sha256": _digest((directory / "mix_issue.cubin").read_bytes()),
+        "sass_sha256": _digest(text),
+        "elf_sha256": _digest(elf),
+    }
 
 
 def check_matrix(inputs, output):
@@ -554,55 +679,30 @@ def check_matrix(inputs, output):
         raise ValueError("matrix or generated source differs from the registered static inventory")
     all_rows = {}
     bindings = {}
+    failures = {}
     for arch in TARGETS:
-        target = inputs / arch
-        text = (target / "sass.txt").read_bytes()
-        if set(re.findall(rb"\bcode for (sm_\d+[a-z]?)\b", text)) != {arch.encode()}:
-            raise ValueError(f"{arch}: disassembly has the wrong target")
-        rows, resources = parse(text.decode())
-        if rows.keys() != expected.keys():
-            raise ValueError(f"{arch}: incomplete or unexpected functions")
-        # The locations are transcribed from the public parameter metadata,
-        # whose full text is retained alongside the compiled binary.
-        slot_bytes = (target / "parameter-locations.json").read_bytes()
-        slots = json.loads(slot_bytes)
-        elf_bytes = (target / "elf.txt").read_bytes()
-        binary_sha = _digest((target / "mix_issue.cubin").read_bytes())
-        if (
-            slots.get("binary_sha256") != binary_sha
-            or slots.get("elf_sha256") != _digest(elf_bytes)
-            or slots.get("target") != arch
-            or set(slots.get("locations", {})) != {"salt", "threshold"}
-            or len(set(slots["locations"].values())) != 2
-            or any(
-                not re.fullmatch(r"c\[0x0\]\[0x[0-9a-f]+\]", loc)
-                for loc in slots["locations"].values()
-            )
-        ):
-            raise ValueError(f"{arch}: unverified terminal parameter locations")
-        all_rows[arch] = {
-            name: inspect_body(body, resources[name], expected[name], arch, slots["locations"])
-            for name, body in rows.items()
-        }
-        validate_pair_terminals(expected, all_rows[arch])
-        bindings[arch] = {
-            "binary_sha256": binary_sha,
-            "sass_sha256": _digest(text),
-            "elf_sha256": _digest(elf_bytes),
-            "parameter_locations_sha256": _digest(slot_bytes),
-        }
-    selection = select_inventory(all_rows)
+        try:
+            all_rows[arch], bindings[arch] = inspect_target(inputs, arch, expected)
+        except (OSError, UnicodeError, ValueError) as error:
+            failures[arch] = str(error)
+    selection = (
+        {"decision": "stop", "reason": "one or more target artifacts could not be qualified"}
+        if failures
+        else select_inventory(all_rows)
+    )
     receipt = {
         "type": "mix-issue-static-qualification-v1",
         "matrix_sha256": _digest(matrix_bytes),
         "targets": bindings,
+        "target_failures": failures,
         "functions": all_rows,
         **selection,
     }
     with output.open("x", encoding="utf-8") as file:
         json.dump(receipt, file, sort_keys=True, indent=2, allow_nan=False)
         file.write("\n")
-    return 0 if selection["status"] == "qualified" else 1
+    print(selection["decision"])
+    return 1 if selection["decision"] == "stop" else 0
 
 
 def main():

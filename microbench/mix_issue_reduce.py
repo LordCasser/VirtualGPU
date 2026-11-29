@@ -15,7 +15,12 @@ import math
 from pathlib import Path
 from statistics import median
 
-from microbench.mix_issue_points import CALIBRATION, JUDGMENT, physical_inventory
+from microbench.mix_issue_points import (
+    CALIBRATION,
+    JUDGMENT,
+    physical_inventory,
+    validate_selection,
+)
 from microbench.mix_issue_qualification import assess_process, next_process, qualify
 
 DEVICES = {"rtx4070": False, "gb10": True}
@@ -30,6 +35,11 @@ REGISTRATION_REVISIONS = (
         "docs/results/analysis/v0.3-mix-issue-rate-mov-amendment.md",
         "4f3806ca8a2d0992f000bbf6a05a9e3ce0847e88",
         "df56f1b830d291bd96b72d5a074cc2d09e5b44733b5b9b86b850b7702e1e85c9",
+    ),
+    (
+        "docs/results/analysis/v0.3-mix-issue-rate-chain-amendment.md",
+        "fb41df3d1cc4ecbb469d7203138661079711c32d",
+        "230654d103fdaf873ac849e4d7a97a12de1b8c18f7c8df93737fc3196181754b",
     ),
 )
 DESCRIPTIVE_STREAMS = (
@@ -95,7 +105,10 @@ def _check_build_evidence(run_dir, manifest, phase, device, inventory):
 
     compiler, _ = _read(run_dir, "compiler.json", manifest["compiler_sha256"])
     _identity(compiler, phase, device, "compiler")
-    if compiler["binary_sha256"] != manifest["binary_sha256"] or compiler["target"] != TARGETS[device]:
+    if (
+        compiler["binary_sha256"] != manifest["binary_sha256"]
+        or compiler["target"] != TARGETS[device]
+    ):
         raise ValueError("compiler receipt uses the wrong binary or target")
     for key in ("compiler_binary_sha256", "source_sha256"):
         check_sha(compiler[key], key)
@@ -134,6 +147,7 @@ def _descriptive_process(process, entry, all_keys, receipt=None):
         for row in (process.get("points") or [])
         if isinstance(row, dict)
     }
+
     def observed_samples(row, stream):
         values = row.get(stream)
         if not isinstance(values, list):
@@ -189,7 +203,18 @@ def _reduce(run_dir, phase, device):
         check_sha(predicted, "frozen predictions")
     elif predicted is not None:
         raise ValueError("calibration cannot bind a prediction bundle")
-    inventory = physical_inventory(phase)
+    selection = manifest["inventory_selection"]
+    validate_selection(selection)
+    static, _ = _read(
+        run_dir, "static-qualification.json", selection["static_qualification_sha256"]
+    )
+    registered_mode = {"full": "full", "1:1-only": "one_to_one"}
+    if (
+        static.get("type") != "mix-issue-static-qualification-v1"
+        or registered_mode.get(static.get("decision")) != selection["mode"]
+    ):
+        raise ValueError("capture inventory does not match the static qualification")
+    inventory = physical_inventory(phase, selection=selection)
     _check_build_evidence(run_dir, manifest, phase, device, inventory)
     schedule, schedule_sha = _read(run_dir, "schedule.json", manifest["schedule_sha256"])
     _identity(schedule, phase, device, "schedule")
@@ -249,6 +274,7 @@ def _reduce(run_dir, phase, device):
         "type": artifact_type(phase, "reduction"),
         "device": device,
         "status": qualification["status"],
+        "inventory_selection": selection,
         "bindings": {
             "capture_manifest_sha256": manifest_sha,
             "capture_state_sha256": state_sha,
