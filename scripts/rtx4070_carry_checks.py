@@ -28,6 +28,17 @@ NOT_DECIDED = "not decided"
 CARRIED = "carried over, not rechecked"
 ADMITTED = "admitted"
 PROOF = "no spill and all CTAs initially resident; one common CTA launch shift cancels"
+RELATIVE = "relative"
+DIMENSIONLESS = "dimensionless"
+NON_MMA_COLUMNS = {
+    "prediction": RELATIVE,
+    "signed_error": DIMENSIONLESS,
+    "prediction_per_mhz": RELATIVE,
+    "absolute_miss": DIMENSIONLESS,
+}
+MECHANISM_COLUMNS = {"prediction": RELATIVE, "signed_error": DIMENSIONLESS}
+SUMMARY_COLUMNS = dict.fromkeys(("mdape", "mape", "signed_median"), DIMENSIONLESS)
+F3_COLUMNS = {"criterion_change": DIMENSIONLESS}
 
 
 def trials(profile):
@@ -50,15 +61,41 @@ def close(value, reference):
     )
 
 
-def inspect(numbers, thresholds=(), decisions=()):
+def close_dimensionless(value, reference):
+    return (
+        math.isfinite(value)
+        and math.isfinite(reference)
+        and abs(value - reference) <= TOLERANCE * max(1.0, abs(reference))
+    )
+
+
+def numerical_check(columns):
+    return {
+        "columns": columns,
+        RELATIVE: "abs(change) <= 1e-12 * abs(baseline); absolute 1e-12 at zero",
+        DIMENSIONLESS: "abs(change) <= 1e-12 * max(1, abs(baseline))",
+        "thresholds": "withhold if distance <= 1e-12 * max(1, abs(threshold))",
+    }
+
+
+def finite_or_null(value):
+    return value if math.isfinite(value) else None
+
+
+def inspect(numbers, columns, thresholds=(), decisions=()):
     """Compare every trial with the baseline and keep the registered threshold tests exact."""
     base = numbers[0]
+    compare = {RELATIVE: close, DIMENSIONLESS: close_dimensionless}
+    checks = [compare[rule] for rule in columns.values()]
     if any(
-        len(row) != len(base) or not all(close(value, ref) for value, ref in zip(row, base))
+        len(row) != len(checks)
+        or not all(check(value, ref) for check, value, ref in zip(checks, row, base, strict=True))
         for row in numbers
     ):
         return "numeric sensitivity"
-    if any(close(row[i], threshold) for row in numbers for i, threshold in thresholds):
+    if any(
+        close_dimensionless(row[i], threshold) for row in numbers for i, threshold in thresholds
+    ):
         return "within tolerance of a registered threshold"
     if decisions and any(choice != decisions[0] for choice in decisions):
         return "registered decision changed under perturbation"
@@ -130,6 +167,7 @@ def non_mma_gate(variants, mma, sfu, core):
             ]
             reason = inspect(
                 values,
+                NON_MMA_COLUMNS,
                 [(3, nm.MISS_MAX)] if judged else (),
                 [nm.missed(rate, measured) for rate in rates] if judged else (),
             )
@@ -142,13 +180,15 @@ def non_mma_gate(variants, mma, sfu, core):
                     "reason": reason,
                     "proof": PROOF,
                     "measured": measured,
-                    "trial_values": values,
+                    "trial_values": [
+                        [finite_or_null(value) for value in trial] for trial in values
+                    ],
                 }
             )
         results[reading] = rows
     return {
         "rows": results,
-        "value_order": ["prediction", "signed_error", "prediction_per_mhz", "absolute_miss"],
+        "value_order": list(NON_MMA_COLUMNS),
         "status": (
             ADMITTED
             if all(r["status"] == ADMITTED for group in results.values() for r in group)
@@ -203,13 +243,13 @@ def mechanism_rows(mech, variants, core):
         for point, row, _, values in group:
             if "status" in row:
                 continue
-            reason = inspect(values)
+            reason = inspect(values, MECHANISM_COLUMNS)
             row.update(
                 status=NOT_DECIDED if reason else ADMITTED,
                 proof=PROOF,
                 reason=reason,
                 measured=mech["measured"](point),
-                trial_values=values,
+                trial_values=[[finite_or_null(value) for value in trial] for trial in values],
             )
     return rows
 
@@ -228,7 +268,7 @@ def mechanism_summary(rows, count):
         name: {"mdape_mape_signed_median": summarize(points, 0)}
         if points
         and all(p["status"] == ADMITTED for p in points)
-        and inspect([summarize(points, i) for i in range(count)]) is None
+        and inspect([summarize(points, i) for i in range(count)], SUMMARY_COLUMNS) is None
         else {"status": CARRIED if name == "spill_l1_boundary" else NOT_DECIDED}
         for name, points in rows.items()
     }
@@ -246,11 +286,11 @@ def f3_criteria(f0, f3, count):
         baseline, candidate = zip(*pairs, strict=True)
         changes = [get(baseline, candidate, i) for i in range(count)]
         choices = [x < threshold if strict else x <= threshold for x in changes]
-        reason = inspect([(x,) for x in changes], [(0, threshold)], choices)
+        reason = inspect([(x,) for x in changes], F3_COLUMNS, [(0, threshold)], choices)
         results[name] = {
             "status": NOT_DECIDED if reason else ("passed" if choices[0] else "failed"),
             "reason": reason,
-            "trial_values": changes,
+            "trial_values": [finite_or_null(change) for change in changes],
             "threshold": threshold,
             "strict": strict,
         }
@@ -294,6 +334,7 @@ def f3_criteria(f0, f3, count):
     states = {row["status"] for row in results.values()}
     return {
         "rows": results,
+        "numerical_check": numerical_check(F3_COLUMNS),
         "spill_l1_boundary": CARRIED,
         "status": NOT_DECIDED
         if NOT_DECIDED in states
@@ -329,7 +370,10 @@ def profile_inputs(campaign):
 
 def non_mma(out, binding, variants, mma, sfu):
     gate = non_mma_gate(variants, mma, sfu, _core)
-    carry.write(out / "non-mma-gate.json", {**binding, **gate})
+    carry.write(
+        out / "non-mma-gate.json",
+        {**binding, **gate, "numerical_check": numerical_check(NON_MMA_COLUMNS)},
+    )
     if gate["status"] == ADMITTED:
         _, profile = variants[0]
         result = nm.check_gpu(profile, json.dumps(profile), mma, sfu)
@@ -381,9 +425,15 @@ def main():
         non_mma(out, binding, variants, merged["mma"], merged["sfu-shfl"])
     else:
         rows = mechanisms(variants, _core)
-        result = {**binding, "rows": rows, "value_order": ["prediction", "signed_error"]}
+        result = {
+            **binding,
+            "rows": rows,
+            "value_order": list(MECHANISM_COLUMNS),
+            "numerical_check": numerical_check(MECHANISM_COLUMNS),
+        }
         if check == "mechanisms":
             result["summary"] = mechanism_summary(rows, len(variants))
+            result["summary_numerical_check"] = numerical_check(SUMMARY_COLUMNS)
         carry.write(out / f"{check}.json", result)
 
 

@@ -31,12 +31,73 @@ def test_all_startup_fields_are_changed_separately_and_together(profile):
         assert trial["measured"]["memory"] == profile["measured"]["memory"]
 
 
-def test_guard_handles_floating_point_boundary_and_unchanged_threshold():
-    assert checks.inspect([(8.573399999999996,), (8.573399999999998,)]) is None
-    assert checks.inspect([(0.0,), (1e-12,)]) is None
-    assert checks.inspect([(0.0,), (2e-12,)]) == "numeric sensitivity"
-    assert checks.inspect([(0.10000000000001,)], [(0, 0.1)]).startswith("within")
-    assert checks.inspect([(0.11,), (0.11,)], [(0, 0.1)], [False, True]).startswith("registered")
+def test_raw_limit_preserves_relative_scaling():
+    columns = {"prediction": checks.RELATIVE}
+    assert checks.inspect([(8.573399999999996,), (8.573399999999998,)], columns) is None
+    assert checks.inspect([(0.001,), (0.001 * (1 + 2e-12),)], columns) == "numeric sensitivity"
+
+
+def test_dimensionless_units_use_absolute_floor_and_scale_above_one():
+    columns = {"signed_error": checks.DIMENSIONLESS}
+    assert checks.inspect([(1e-8,), (1e-8 + 0.5e-12,)], columns) is None
+    assert checks.inspect([(1e-8,), (1e-8 + 2e-12,)], columns) == "numeric sensitivity"
+    assert checks.inspect([(-4.0,), (-4.0 + 3e-12,)], columns) is None
+    assert checks.inspect([(-4.0,), (-4.0 + 8e-12,)], columns) == "numeric sensitivity"
+
+
+@pytest.mark.parametrize("rule", (checks.RELATIVE, checks.DIMENSIONLESS))
+def test_exact_zero_and_nonfinite_values(rule):
+    columns = {"field": rule}
+    assert checks.inspect([(0.0,), (1e-12,)], columns) is None
+    assert checks.inspect([(0.0,), (2e-12,)], columns) == "numeric sensitivity"
+    for bad in (float("nan"), float("inf"), float("-inf")):
+        assert checks.inspect([(0.0,), (bad,)], columns) == "numeric sensitivity"
+        assert checks.inspect([(bad,), (0.0,)], columns) == "numeric sensitivity"
+        assert checks.finite_or_null(bad) is None
+
+
+@pytest.mark.parametrize("threshold", (0, 0.005, 0.01, -0.0063, 0.1))
+@pytest.mark.parametrize("side", (-1, 1))
+def test_every_threshold_withholds_on_both_sides(threshold, side):
+    columns = {"error": checks.DIMENSIONLESS}
+    near = threshold + side * 0.5e-12
+    far = threshold + side * 2e-12
+    assert checks.inspect([(near,)], columns, [(0, threshold)]) == (
+        "within tolerance of a registered threshold"
+    )
+    assert checks.inspect([(far,)], columns, [(0, threshold)]) is None
+    if threshold:
+        assert not checks.close(near, threshold)
+
+
+def test_decision_flip_still_rejected():
+    assert checks.inspect(
+        [(0.11,), (0.11,)], {"miss": checks.DIMENSIONLESS}, (), [False, True]
+    ) == ("registered decision changed under perturbation")
+
+
+def test_public_gb10_near_zero_regression():
+    evidence = json.loads(
+        (
+            ROOT / "docs/results/analysis/v0.3-rtx4070-carry-over-gb10-numerical-evidence.json"
+        ).read_text()
+    )
+    assert len(evidence["trial_labels"]) == 13
+    assert len(evidence["non_mma"]) == 1
+    assert len(evidence["mechanisms"]) == 13
+    (ffma,) = evidence["non_mma"]
+    cases = [(ffma["trial_values"], checks.NON_MMA_COLUMNS, [(3, checks.nm.MISS_MAX)])]
+    for row in evidence["mechanisms"]:
+        cases.extend(
+            (values, checks.MECHANISM_COLUMNS, [])
+            for values in row["trial_values_by_stage"].values()
+        )
+    for values, columns, thresholds in cases:
+        assert len(values) == 13
+        assert not all(
+            checks.close(value, base) for row in values for value, base in zip(row, values[0])
+        )
+        assert checks.inspect(values, columns, thresholds) is None
 
 
 def test_mechanism_checks_actual_two_length_path_and_excludes_spill(profile):
@@ -61,6 +122,22 @@ def test_multimode_waves_have_no_proof(profile):
     mech = next(m for m in checks.rm.MECHANISMS if m["name"] == "dependent_chain")
     rows = checks.mechanism_rows(mech, [("baseline", profile)], Core())
     assert rows and all(row["status"] == checks.NOT_DECIDED for row in rows)
+    assert all(row["reason"] == "single-wave proof unavailable" for row in rows)
+
+
+def test_spill_dependent_ir_is_rejected_before_prediction(profile, monkeypatch):
+    kernel = checks.rm.kernel
+
+    def spilled(**kwargs):
+        ir = kernel(**kwargs)
+        ir["resources"]["spill_loads_bytes"] = 4
+        return ir
+
+    monkeypatch.setattr(checks.rm, "kernel", spilled)
+    mech = next(m for m in checks.rm.MECHANISMS if m["name"] == "dependent_chain")
+    rows = checks.mechanism_rows(mech, [("baseline", profile)], object())
+    assert rows and all(row["status"] == checks.NOT_DECIDED for row in rows)
+    assert all(row["reason"] == "spill table can enter the prediction" for row in rows)
 
 
 def non_mma_raw(profile, field, miss):
@@ -102,6 +179,8 @@ def test_non_mma_gate_is_separate_and_precedes_frozen_scorer(
     variants = list(checks.trials(profile))
     checks.non_mma(tmp_path, {}, variants, mma, sfu)
     decision = json.loads((tmp_path / "non-mma.json").read_text())
+    gate = json.loads((tmp_path / "non-mma-gate.json").read_text())
+    assert gate["numerical_check"]["columns"] == checks.NON_MMA_COLUMNS
     assert decision["verdict"] == expected
     assert len(calls) == (0 if expected == "not decided" else 1)
 

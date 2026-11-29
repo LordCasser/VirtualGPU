@@ -70,6 +70,9 @@ The GB10 outcome cannot qualify Plan A. [GB10 campaign](../docs/results/analysis
    flags, original failures and receipt provenance.
 3. Require a formal RTX 4070 non-MMA **pass**. Apply its registered
    criteria, including the Plan A eligibility and perturbation checks.
+   Use the [Plan A numerical check correction](../docs/results/analysis/v0.3-rtx4070-carry-over-amendment.md#numerical-check-correction-2026-11-29)
+   for the non-MMA, mechanism and F3 checks. The candidate condition
+   and the frozen scorer's decision thresholds are unchanged.
    Run and publish the F3 recheck before the freeze, as described
    below. Its result is not a candidate condition. If any candidate
    condition in items 1 to 3 fails, is
