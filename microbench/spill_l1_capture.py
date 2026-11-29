@@ -102,7 +102,10 @@ def validate_placement(raw):
         sm_ids = p["sm_ids"]
         count = raw["samples"] * len(p.get("sizing_trials", [None]))
         if len(sm_ids) != count or any(
-            len(ids) != 48 or len(set(ids)) != 48 or min(ids) < 0 for ids in sm_ids
+            len(ids) != 48
+            or len(set(ids)) != 48
+            or any(type(sm) is not int or not 0 <= sm < 0xFFFFFFFF for sm in ids)
+            for ids in sm_ids
         ):
             raise VoidProcess("Reload launch did not observe one CTA on each of 48 SMs")
         if p["active_ctas_per_sm"] < 1:

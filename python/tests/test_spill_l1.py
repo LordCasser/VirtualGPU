@@ -276,6 +276,11 @@ def test_formal_floor_placement_and_host_void():
     process["reload"][0]["sm_ids"][0][-1] = 0
     reasons, _ = capture.formal_rules(process, freeze, {"status": "failed"})
     assert any("48 SMs" in r for r in reasons) and "formal host check" in reasons
+    for point in process["reload"]:
+        for mapping in point["sm_ids"]:
+            mapping[-1] = 0xFFFFFFFF
+    reasons, _ = capture.formal_rules(process, freeze, host)
+    assert any("48 SMs" in reason for reason in reasons)
     process["reload"][0]["steps"] += 1
     with pytest.raises(ValueError, match="traversal length"):
         capture.formal_rules(process, freeze, host)
