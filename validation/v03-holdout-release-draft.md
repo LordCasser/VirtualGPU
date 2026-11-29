@@ -159,7 +159,8 @@ two independent device decisions. The original decision criteria in
 the [preregistration](v03-preregistration.md#decisions) apply.
 
 The project owner authorizes the final tag, formal release and label
-opening. Publish a `v0.3-final` tag and then
+opening. The [authority amendment](v03-rtx4070-freeze-use-amendment.md#authority-for-opening-and-tagging)
+records the owner's later decisions on the tag and label opening. Publish a `v0.3-final` tag and then
 `validation/v03-freeze-amendment.json` with `status: predictions_frozen`,
 `timestamp_utc`, `revision`, `release_sha256`, `profiles`
 (the final profile digests), `fits` (the two frozen family fits),

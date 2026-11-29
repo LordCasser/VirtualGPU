@@ -119,6 +119,8 @@ criteria in effect.
 The [near-L2 reporting amendment](v03-holdout-near-l2-amendment.md)
 records the descriptive case flags and their interpretation.
 
+The [RTX 4070 freeze-use amendment](v03-rtx4070-freeze-use-amendment.md) records the approved Plan A eligibility exception for the prediction freeze and who may approve the final tag and label opening.
+
 ## Evaluation design
 
 | Device | GEMM | Attention |
