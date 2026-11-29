@@ -1,0 +1,25 @@
+{
+  "timestamp_utc": "2026-11-29T01:28:38.282344+00:00",
+  "release_sha256": "60ba5804b59f6b8825423d43fbde6414756078aa396a8f070c250ac062a85c32",
+  "capture_approval_sha256": "65c5ecfbc4a6c49842e035537cb51352fc4daf41e28ff44f41de900d87f3bd10",
+  "retry_approval_sha256": null,
+  "repeat_of_receipt_sha256": null,
+  "device": "rtx4070",
+  "family": "attention",
+  "case_id": "b1-q16-kv16-s640-d64-full",
+  "session": 1,
+  "attempt": 1,
+  "source_commit": "4ecde308dc086a073f8242c6f35fbb91d96a1161",
+  "manifest_sha256": "aea8e303eb9a01943b7e762fc853d174c87721f70d104c33d530d247b942bb5d",
+  "aot_sha256": "ed7c43e1b537fe35acfec94c70c8d0f55f72bdbeb774e59dadfdf9e2a439ad6b",
+  "profile_sha256": "3bb13b7307eabb803465a05cbcd939b78a6252bb2c54f3dc761c069ac2a8ed91",
+  "host_sha256": "e493121173b9ab5dd0fbf37f181ececac5dd851b68308ccb462f9c836a27114f",
+  "status": "complete",
+  "failure_reasons": [],
+  "sha256": "f0972917f3095aff8b8b4bad3a7117fa21b3f03df7ec8b4a950b40e619872107",
+  "complete_blocks": 10,
+  "kernel_key": "5392dc945577188c854fbb4ed930db2f3c6f2525ee61fbc44333369fafc5cf84",
+  "config_status_counts": {
+    "ok": 24
+  }
+}
