@@ -82,7 +82,7 @@ Fix what made v0.2 miss on the RTX 4070 and GB10, and fix the profiles we alread
 - [ ] Capture `microbench.spill_counters` on the RTX 4070 and check the loop split with `scripts/posthoc_spill_split.py`
 - [x] Do not charge local memory bandwidth on a phase's chain on top of the measured reload latency (#15)
 - [x] Take the per-launch frame cost out of `extra_ns_vs_zero` in `spill-latency` (#15)
-- [ ] Recollect `spill_reload_latency_by_count` on the RTX 4070 and GB10 with the launch cost taken out
+- [ ] Recollect `spill_reload_latency_by_count` on the RTX 4070 with the launch cost taken out (the GB10 long-launch attempt at `8450ba9` failed rule 3, so its values stay provisional and GB10 is not run for the spill decision)
 - [x] Build the [GB10 0.23.0 profile](profiles/gb10-0.23.0.json) with `collect_profile.py --long-launch --carry-from`, after one locked session for the device query and the `cta-dispatch` trace
 - [ ] Capture the RTX 4070 0.23.0 long-launch profile
 - [x] Register a decision rule and freeze predictions for the spill mechanisms before `spill-latency` is recaptured with long launches (#15, [v0.3-spill-decision-registration.md](docs/results/analysis/v0.3-spill-decision-registration.md))
@@ -95,7 +95,7 @@ Fix what made v0.2 miss on the RTX 4070 and GB10, and fix the profiles we alread
 - [x] Capture `microbench.spill_counters` on the RTX 3070 as a first post-hoc look at static against dynamic local loads
 - [x] Narrow register-staged loads on unaligned shapes (H5): decided, neither form goes into the core in v0.3.0. Form (a) failed the aligned 2 B group bound on GB10 and form (b) its MAPE limit; the RTX 4070 half is dropped and H5 is a known limit ([design.md 9.5](docs/design.md#95-narrow-register-staged-loads-h5))
 - [x] Synchronous load GEMM (`num_stages = 1`, +9.1% warm): find the missing mechanism with a microbenchmark (L1 reuse between co-resident CTAs, [GB10 result](docs/results/analysis/v0.3-sync-load-reuse-gb10-result.md))
-- [x] Implement the registered R1 form (L1 reuse of synchronous loads between co-resident CTAs) in the core behind the off-by-default `sync_l1_reuse` switch ([registration](docs/results/analysis/v0.3-l1-reuse-model-registration.md))
+- [ ] Implement the registered R1 form (L1 reuse of synchronous loads between co-resident CTAs) in the core behind the off-by-default `sync_l1_reuse` switch ([registration](docs/results/analysis/v0.3-l1-reuse-model-registration.md)): fix byte conservation across SMs and the per-member round trip under the #47 amendment
 - [ ] Score R1 on the `sync-load-share` points on GB10 and the RTX 4070, and switch it on only if it is adopted on both before the v0.3 freeze
 - [x] GB10 decode shapes are predicted too compressed: recorded as a known limit. Located at the DRAM MLP curve's saturated plateau (port floor and low in-flight states excluded). The missing mechanism is not found: the strided closed-loop test of access granularity did not reproduce its control and is not repeated ([result](docs/results/analysis/v0.3-gb10-decode-compression.md), [design.md 9.6](docs/design.md#96-gb10-decode-predictions-are-compressed))
 - [x] Microbenchmark for `non_mma_issue_rate_per_sm_gips` (the higher of pure FFMA and an FFMA and LOP3 mix)
