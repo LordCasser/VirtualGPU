@@ -6,9 +6,9 @@ import math
 from statistics import median
 
 from microbench import capture_posthoc
+from microbench.mix_issue_points import BODY_SIZES
 
 STREAMS = ("launch_ns_samples", "cycles_per_instruction_samples")
-BODY_SIZES = (256, 512)
 VALID_PROCESSES = 5
 MAX_REPLACEMENTS = 2
 SAMPLES = 15

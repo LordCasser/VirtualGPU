@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import re
 
+from microbench.mix_issue_points import BODY_SIZES, FP_OPCODES
+
 OPERANDS = {
     "FFMA": "fma.rn.f32 {x}, {x}, {a}, {b};",
     "FADD": "add.rn.f32 {x}, {x}, {a};",
@@ -16,8 +18,6 @@ OPERANDS = {
     "IADD3": "add.u32 tmp, {x}, {a}; add.u32 {x}, tmp, {b};",
     "LOP3": "lop3.b32 {x}, {x}, {a}, {b}, 0x96;",
 }
-FLOAT_OPS = frozenset(("FFMA", "FADD", "FMUL"))
-BODY_SIZES = (256, 512)
 
 CUDA_HEADER = """#include <cuda_runtime.h>
 #include <stdint.h>
@@ -58,7 +58,7 @@ def emit_kernel(name, recipe):
     variables = []
     for opcode, chain in slots:
         var = f"x_{opcode.lower()}_{chain}"
-        seed = "fp_seed" if opcode in FLOAT_OPS else "int_seed"
+        seed = "fp_seed" if opcode in FP_OPCODES else "int_seed"
         variables.append((var, opcode, seed, chain))
     indices = {(opcode, chain): f"%{i}" for i, (_, opcode, _, chain) in enumerate(variables)}
     offset = len(variables)
@@ -108,7 +108,7 @@ def emit_kernel(name, recipe):
         ]
     )
     outputs = [
-        f'"+{"f" if opcode in FLOAT_OPS else "r"}"({var})' for var, opcode, _, _ in variables
+        f'"+{"f" if opcode in FP_OPCODES else "r"}"({var})' for var, opcode, _, _ in variables
     ]
     outputs.extend(
         [
@@ -122,8 +122,8 @@ def emit_kernel(name, recipe):
     inputs = ['"r"(trip_count)']
     for opcode in opcodes:
         for field in INPUT_FIELDS[opcode]:
-            operands = f"__uint_as_float(in.{field})" if opcode in FLOAT_OPS else f"in.{field}"
-            inputs.append(f'"{"f" if opcode in FLOAT_OPS else "r"}"({operands})')
+            operands = f"__uint_as_float(in.{field})" if opcode in FP_OPCODES else f"in.{field}"
+            inputs.append(f'"{"f" if opcode in FP_OPCODES else "r"}"({operands})')
 
     lines = [
         f'extern "C" __global__ void {name}(',
@@ -132,7 +132,7 @@ def emit_kernel(name, recipe):
         "  const auto in = inputs[tid];",
     ]
     for var, opcode, seed, chain in variables:
-        if opcode in FLOAT_OPS:
+        if opcode in FP_OPCODES:
             # Low bits distinguish chains without changing the exponent.
             lines.append(f"  float {var} = __uint_as_float(in.{seed} ^ {chain}u);")
         else:
