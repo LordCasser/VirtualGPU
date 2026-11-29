@@ -1,0 +1,445 @@
+{
+ "modes": [
+  "barrier-pipeline"
+ ],
+ "rounds": [
+  {
+   "round": 1,
+   "modes": [
+    "barrier-pipeline"
+   ],
+   "gates": [
+    {
+     "thermal_stability": {
+      "elapsed_seconds": 182.96214306505863,
+      "temperature_mean_c": [
+       51.294117647058826,
+       51.794117647058826
+      ],
+      "sm_clock_median_mhz": [
+       2512.0,
+       2515.0
+      ],
+      "samples_per_window": [
+       34,
+       34
+      ]
+     },
+     "host_quiet": {
+      "seconds": 10,
+      "waited_seconds": 10.088887238991447,
+      "check": {
+       "status": "passed",
+       "samples": 10,
+       "max_busy_share": 0.008449304174950299,
+       "busy_limit": 0.1,
+       "process_limit": 0.05,
+       "offenders": {}
+      }
+     },
+     "desktop_quiet": {
+      "status": "not_applicable"
+     }
+    }
+   ],
+   "results": {
+    "barrier-pipeline": {
+     "raw": "round1-barrier-pipeline.json",
+     "host_check": {
+      "status": "passed",
+      "samples": 4,
+      "max_busy_share": 0.054455445544554455,
+      "busy_limit": 0.1,
+      "process_limit": 0.05,
+      "offenders": {}
+     },
+     "gpu": {
+      "driver_version": "580.173.02",
+      "sm_clock_mhz": 2541.0,
+      "mem_clock_mhz": null,
+      "power_limit_w": null,
+      "throttled": false
+     },
+     "status": "valid",
+     "rules_one_two": {
+      "status": "passed",
+      "sample_lists": 96,
+      "invalid_lists": 0,
+      "suffixes": [
+       "launch_ns_samples"
+      ],
+      "rules": {
+       "iqr": {
+        "failing": 0,
+        "allowed": 4,
+        "share": 0.0,
+        "limit": 0.05,
+        "ratio": 0.1
+       },
+       "spike": {
+        "failing": 0,
+        "allowed": 14,
+        "share": 0.0,
+        "limit": 0.15,
+        "ratio": 1.5
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "round": 2,
+   "modes": [
+    "barrier-pipeline"
+   ],
+   "gates": [
+    {
+     "thermal_stability": {
+      "elapsed_seconds": 120.85369457595516,
+      "temperature_mean_c": [
+       52.85294117647059,
+       53.205882352941174
+      ],
+      "sm_clock_median_mhz": [
+       2515.0,
+       2502.5
+      ],
+      "samples_per_window": [
+       34,
+       34
+      ]
+     },
+     "host_quiet": {
+      "seconds": 10,
+      "waited_seconds": 10.092036812915467,
+      "check": {
+       "status": "passed",
+       "samples": 10,
+       "max_busy_share": 0.003974167908594138,
+       "busy_limit": 0.1,
+       "process_limit": 0.05,
+       "offenders": {}
+      }
+     },
+     "desktop_quiet": {
+      "status": "not_applicable"
+     }
+    }
+   ],
+   "results": {
+    "barrier-pipeline": {
+     "raw": "round2-barrier-pipeline.json",
+     "host_check": {
+      "status": "passed",
+      "samples": 4,
+      "max_busy_share": 0.05268817204301075,
+      "busy_limit": 0.1,
+      "process_limit": 0.05,
+      "offenders": {}
+     },
+     "gpu": {
+      "driver_version": "580.173.02",
+      "sm_clock_mhz": 2541.0,
+      "mem_clock_mhz": null,
+      "power_limit_w": null,
+      "throttled": false
+     },
+     "status": "valid",
+     "rules_one_two": {
+      "status": "passed",
+      "sample_lists": 96,
+      "invalid_lists": 0,
+      "suffixes": [
+       "launch_ns_samples"
+      ],
+      "rules": {
+       "iqr": {
+        "failing": 0,
+        "allowed": 4,
+        "share": 0.0,
+        "limit": 0.05,
+        "ratio": 0.1
+       },
+       "spike": {
+        "failing": 0,
+        "allowed": 14,
+        "share": 0.0,
+        "limit": 0.15,
+        "ratio": 1.5
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "round": 3,
+   "modes": [
+    "barrier-pipeline"
+   ],
+   "gates": [
+    {
+     "thermal_stability": {
+      "elapsed_seconds": 120.02707585890312,
+      "temperature_mean_c": [
+       53.73529411764706,
+       53.94117647058823
+      ],
+      "sm_clock_median_mhz": [
+       2509.0,
+       2492.5
+      ],
+      "samples_per_window": [
+       34,
+       34
+      ]
+     },
+     "host_quiet": {
+      "seconds": 10,
+      "waited_seconds": 10.092068871017545,
+      "check": {
+       "status": "passed",
+       "samples": 10,
+       "max_busy_share": 0.00496031746031746,
+       "busy_limit": 0.1,
+       "process_limit": 0.05,
+       "offenders": {}
+      }
+     },
+     "desktop_quiet": {
+      "status": "not_applicable"
+     }
+    }
+   ],
+   "results": {
+    "barrier-pipeline": {
+     "raw": "round3-barrier-pipeline.json",
+     "host_check": {
+      "status": "passed",
+      "samples": 4,
+      "max_busy_share": 0.055004955401387515,
+      "busy_limit": 0.1,
+      "process_limit": 0.05,
+      "offenders": {}
+     },
+     "gpu": {
+      "driver_version": "580.173.02",
+      "sm_clock_mhz": 2509.0,
+      "mem_clock_mhz": null,
+      "power_limit_w": null,
+      "throttled": false
+     },
+     "status": "valid",
+     "rules_one_two": {
+      "status": "passed",
+      "sample_lists": 96,
+      "invalid_lists": 0,
+      "suffixes": [
+       "launch_ns_samples"
+      ],
+      "rules": {
+       "iqr": {
+        "failing": 0,
+        "allowed": 4,
+        "share": 0.0,
+        "limit": 0.05,
+        "ratio": 0.1
+       },
+       "spike": {
+        "failing": 0,
+        "allowed": 14,
+        "share": 0.0,
+        "limit": 0.15,
+        "ratio": 1.5
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "round": 4,
+   "modes": [
+    "barrier-pipeline"
+   ],
+   "gates": [
+    {
+     "thermal_stability": {
+      "elapsed_seconds": 120.8476839279756,
+      "temperature_mean_c": [
+       54.55882352941177,
+       54.8235294117647
+      ],
+      "sm_clock_median_mhz": [
+       2502.0,
+       2502.0
+      ],
+      "samples_per_window": [
+       34,
+       34
+      ]
+     },
+     "host_quiet": {
+      "seconds": 10,
+      "waited_seconds": 10.093309415038675,
+      "check": {
+       "status": "passed",
+       "samples": 10,
+       "max_busy_share": 0.003978120338140228,
+       "busy_limit": 0.1,
+       "process_limit": 0.05,
+       "offenders": {}
+      }
+     },
+     "desktop_quiet": {
+      "status": "not_applicable"
+     }
+    }
+   ],
+   "results": {
+    "barrier-pipeline": {
+     "raw": "round4-barrier-pipeline.json",
+     "host_check": {
+      "status": "passed",
+      "samples": 4,
+      "max_busy_share": 0.054121151936444886,
+      "busy_limit": 0.1,
+      "process_limit": 0.05,
+      "offenders": {}
+     },
+     "gpu": {
+      "driver_version": "580.173.02",
+      "sm_clock_mhz": 2541.0,
+      "mem_clock_mhz": null,
+      "power_limit_w": null,
+      "throttled": false
+     },
+     "status": "valid",
+     "rules_one_two": {
+      "status": "passed",
+      "sample_lists": 96,
+      "invalid_lists": 0,
+      "suffixes": [
+       "launch_ns_samples"
+      ],
+      "rules": {
+       "iqr": {
+        "failing": 0,
+        "allowed": 4,
+        "share": 0.0,
+        "limit": 0.05,
+        "ratio": 0.1
+       },
+       "spike": {
+        "failing": 0,
+        "allowed": 14,
+        "share": 0.0,
+        "limit": 0.15,
+        "ratio": 1.5
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "round": 5,
+   "modes": [
+    "barrier-pipeline"
+   ],
+   "gates": [
+    {
+     "thermal_stability": {
+      "elapsed_seconds": 120.88734341308009,
+      "temperature_mean_c": [
+       54.911764705882355,
+       54.94117647058823
+      ],
+      "sm_clock_median_mhz": [
+       2505.5,
+       2495.5
+      ],
+      "samples_per_window": [
+       34,
+       34
+      ]
+     },
+     "host_quiet": {
+      "seconds": 10,
+      "waited_seconds": 10.176587256952189,
+      "check": {
+       "status": "passed",
+       "samples": 10,
+       "max_busy_share": 0.005429417571569595,
+       "busy_limit": 0.1,
+       "process_limit": 0.05,
+       "offenders": {}
+      }
+     },
+     "desktop_quiet": {
+      "status": "not_applicable"
+     }
+    }
+   ],
+   "results": {
+    "barrier-pipeline": {
+     "raw": "round5-barrier-pipeline.json",
+     "host_check": {
+      "status": "passed",
+      "samples": 4,
+      "max_busy_share": 0.057814796668299855,
+      "busy_limit": 0.1,
+      "process_limit": 0.05,
+      "offenders": {}
+     },
+     "gpu": {
+      "driver_version": "580.173.02",
+      "sm_clock_mhz": 2541.0,
+      "mem_clock_mhz": null,
+      "power_limit_w": null,
+      "throttled": false
+     },
+     "status": "valid",
+     "rules_one_two": {
+      "status": "passed",
+      "sample_lists": 96,
+      "invalid_lists": 0,
+      "suffixes": [
+       "launch_ns_samples"
+      ],
+      "rules": {
+       "iqr": {
+        "failing": 1,
+        "allowed": 4,
+        "share": 0.010416666666666666,
+        "limit": 0.05,
+        "ratio": 0.1
+       },
+       "spike": {
+        "failing": 0,
+        "allowed": 14,
+        "share": 0.0,
+        "limit": 0.15,
+        "ratio": 1.5
+       }
+      }
+     }
+    }
+   }
+  }
+ ],
+ "rule_three": {
+  "barrier-pipeline": {
+   "status": "passed",
+   "runs": 5,
+   "points": 96,
+   "failing": 1,
+   "allowed": 4,
+   "share": 0.010416666666666666,
+   "limit": 0.05,
+   "range": 0.1
+  }
+ },
+ "status": "passed"
+}

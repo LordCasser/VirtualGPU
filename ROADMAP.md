@@ -103,7 +103,7 @@ Fix what made v0.2 miss on the RTX 4070 and GB10, and fix the profiles we alread
 - [ ] Run the registered same-device check of the measured non-MMA issue rate on the qualified GB10 and RTX 4070 profiles ([v0.3-non-mma-same-device-check-registration.md](docs/results/analysis/v0.3-non-mma-same-device-check-registration.md))
 - [x] The core charges a stage synchronization (`sync_ns`) on every pipeline step, also on a loop with no barrier: decide whether a barrier-free loop should pay it (no v0.2 kernel has such a loop). Decided: unchanged for v0.3, since `barrier-step` left it unresolved in 8 of 12 configurations ([registration](docs/results/analysis/v0.3-barrier-sync-form-registration.md))
 - [x] Implement the registered per-barrier sync charge, read from the optional `pipeline.barrier_step_ns` profile field ([registration](docs/results/analysis/v0.3-barrier-sync-form-registration.md))
-- [ ] The core charges one `sync_ns` per step whatever the number of barriers in the loop: run the registered 96-point GB10 `barrier-pipeline` test, and if the form passes, add the measured `barrier_step_ns` to the GB10 profile
+- [x] The registered 96-point GB10 `barrier-pipeline` test is complete. The form was not judged: 6 of 16 configurations passed the B = 1 gate, fewer than the required 8. The GB10 profile omits `barrier_step_ns` ([result](docs/results/analysis/v0.3-barrier-pipeline-gb10-result.md)).
 - [x] Capture and seal the four v0.3 holdout cohorts, GEMM and attention on GB10 and the RTX 4070, labels unopened ([status](validation/v03-rtx4070-holdout-status.md))
 - [ ] Sealed v0.3 holdout sets the standing of the cross-wave L2 reuse change; the near-L2 cases are reported descriptively and design.md 9.3 stays open whatever the verdict (#29)
 
