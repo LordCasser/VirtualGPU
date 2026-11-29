@@ -227,8 +227,8 @@ struct ResidentTile {
 struct ActiveChunk {
     /// Effective inner-step trip counts of each currently resident CTA sharing this chunk.
     trips: Vec<u64>,
-    /// SM of each entry of `trips`.
-    sms: Vec<u32>,
+    /// R1 readers, tracked separately so SM-specific removal cannot reorder `trips`.
+    sm_trips: Vec<(u32, u64)>,
     max_streamed_steps: u64,
     max_streamed_bytes: u64,
 }
@@ -370,7 +370,7 @@ impl<'a> L2Model<'a> {
                     .entry(ckey)
                     .or_insert_with(|| ActiveChunk {
                         trips: Vec::new(),
-                        sms: Vec::new(),
+                        sm_trips: Vec::new(),
                         max_streamed_steps: 0,
                         max_streamed_bytes: 0,
                     });
@@ -379,7 +379,9 @@ impl<'a> L2Model<'a> {
                         self.active_working_set_bytes.saturating_add(step_aligned);
                 }
                 slot.trips.push(effective_steps);
-                slot.sms.push(sm_id);
+                if self.options.sync_l1_reuse {
+                    slot.sm_trips.push((sm_id, effective_steps));
+                }
                 slot.max_streamed_steps = slot.max_streamed_steps.max(effective_steps);
                 slot.max_streamed_bytes = slot.max_streamed_bytes.max(full_stream);
                 chunks.push(ResidentChunk {
@@ -411,15 +413,23 @@ impl<'a> L2Model<'a> {
         let event = self.end_events.len() - 1;
         for rc in tile.chunks {
             if let Some(slot) = self.active_chunks.get_mut(&rc.key) {
-                let pos = slot
-                    .trips
-                    .iter()
-                    .zip(&slot.sms)
-                    .position(|(&t, &s)| t == rc.effective_steps && s == sm_id)
-                    .or_else(|| slot.trips.iter().position(|&t| t == rc.effective_steps));
-                if let Some(pos) = pos {
+                if let Some(pos) = slot.trips.iter().position(|&t| t == rc.effective_steps) {
                     slot.trips.swap_remove(pos);
-                    slot.sms.swap_remove(pos);
+                }
+                if self.options.sync_l1_reuse {
+                    let reader = (sm_id, rc.effective_steps);
+                    let pos = slot
+                        .sm_trips
+                        .iter()
+                        .position(|&entry| entry == reader)
+                        .or_else(|| {
+                            slot.sm_trips
+                                .iter()
+                                .position(|&(_, t)| t == rc.effective_steps)
+                        });
+                    if let Some(pos) = pos {
+                        slot.sm_trips.swap_remove(pos);
+                    }
                 }
                 slot.max_streamed_steps = slot.max_streamed_steps.max(rc.effective_steps);
                 slot.max_streamed_bytes = slot.max_streamed_bytes.max(rc.full_stream_bytes);
@@ -512,11 +522,10 @@ impl<'a> L2Model<'a> {
                 self.active_chunks
                     .get(&ckey)
                     .map(|slot| {
-                        slot.trips
+                        slot.sm_trips
                             .iter()
-                            .zip(&slot.sms)
-                            .filter(|&(_, &s)| s == sm_id)
-                            .map(|(&t, _)| overlap(t))
+                            .filter(|&&(s, _)| s == sm_id)
+                            .map(|&(_, t)| overlap(t))
                             .sum::<f64>()
                             .max(1.0)
                     })
@@ -827,6 +836,30 @@ mod tests {
                 (46.8 * mib, 0.0),
             ],
         }
+    }
+
+    #[test]
+    fn default_sharing_preserves_fractional_overlap_order_after_departure() {
+        let json = include_str!("../../../../schemas/examples/gemm_sm89.json");
+        let mut ir = KernelIR::from_json_str(json).unwrap();
+        ir.body.pipeline_loop.trip_count_mode = crate::ir::InnerTripCountMode::PerCta;
+        ir.body.pipeline_loop.trip_counts = TripCounts::PerItem(vec![1, 2, 1, 1, 3]);
+        let mut l2 = L2Model::new(
+            &ir,
+            synthetic_l2_profile(),
+            L2InitState::Cold,
+            L2Options::default(),
+        );
+        for cta in 0..5 {
+            l2.begin_tile(cta, cta, 0, 0.0);
+        }
+
+        // These CTAs share the same B tile. CTA 2 leaves SM 2 with the
+        // same trip count as CTA 0 on SM 0. The base sums overlaps of
+        // [3, 2, 1, 1] over three steps after removing the first match.
+        l2.end_tile(2, 2, 0, 1.0);
+        let split = l2.split(4, 4, 0, "load_B", 0, 3, false, CachePolicy::Default, 1.0);
+        assert_eq!(split.hit_ratio.to_bits(), 0x3fe2_4924_9249_2492);
     }
 
     #[test]
