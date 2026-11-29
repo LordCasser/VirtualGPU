@@ -105,6 +105,8 @@ Fix what made v0.2 miss on the RTX 4070 and GB10, and fix the profiles we alread
 - [x] Implement the registered per-barrier sync charge, read from the optional `pipeline.barrier_step_ns` profile field ([registration](docs/results/analysis/v0.3-barrier-sync-form-registration.md))
 - [x] The registered 96-point GB10 `barrier-pipeline` test is complete. The form was not judged: 6 of 16 configurations passed the B = 1 gate, fewer than the required 8. The GB10 profile omits `barrier_step_ns` ([result](docs/results/analysis/v0.3-barrier-pipeline-gb10-result.md)).
 - [x] Capture and seal the four v0.3 holdout cohorts, GEMM and attention on GB10 and the RTX 4070, labels unopened ([status](validation/v03-rtx4070-holdout-status.md))
+- [ ] The core uses one non-MMA issue rate for every instruction mix: the RTX 4070 same-device check rejected it (FFMA and LOP3 mix 11.7% slower than predicted) and GB10 read +8.96%. Register a mix-dependent issue rate with new test points on both GPUs, implement it only if adopted (#27)
+- [ ] Register new freeze conditions for the RTX 4070 profile after the mix work is decided, before any holdout prediction (#27, [freeze-use amendment](validation/v03-rtx4070-freeze-use-amendment.md))
 - [ ] Sealed v0.3 holdout sets the standing of the cross-wave L2 reuse change; the near-L2 cases are reported descriptively and design.md 9.3 stays open whatever the verdict (#29)
 
 - [ ] Exit test: pass on fresh GEMM and attention holdouts on both the RTX 4070 and GB10.
