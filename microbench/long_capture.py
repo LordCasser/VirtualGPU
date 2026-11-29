@@ -80,6 +80,7 @@ ROUNDS = 5
 EXTRA_ROUNDS = 2
 SAMPLES = 15
 WARMUP = 3
+WARMUP_SECONDS = 120
 PILOT_SAMPLES = 3
 TIMING = ("launch_ns_samples",)
 # Raw output fields whose profile field has another name (exceptions are registered by
@@ -414,18 +415,22 @@ def pilot(binary, run_dir, modes, *, dram_references=False):
     )
 
 
-def round_gates(binary, run_dir, manifest, warmup_seconds):
-    """The gates a round passes once, before its first mode."""
+def thermal_gate(binary, timeout_report, warmup_seconds=WARMUP_SECONDS):
     from shutil import which
 
-    from capture_posthoc import wait_for_quiet_desktop
     from repeat_mlp import warm_device
 
     smi = which("nvidia-smi") or "/usr/lib/wsl/lib/nvidia-smi"
+    return warm_device(smi, str(binary), warmup_seconds, timeout_report=timeout_report)
+
+
+def round_gates(binary, run_dir, manifest, warmup_seconds):
+    """The gates a round passes once, before its first mode."""
+    from capture_posthoc import wait_for_quiet_desktop
 
     def gates():
         report = run_dir / "thermal-timeout.json"
-        warm, stable = warm_device(smi, str(binary), warmup_seconds, timeout_report=report)
+        _, stable = thermal_gate(binary, report, warmup_seconds)
         record = {"thermal_stability": stable}
         if manifest["device"]["integrated"]:
             record["host_quiet"] = host_quiet.wait_for_quiet_host([os.getpid()])
@@ -461,7 +466,7 @@ def main():
     c = sub.add_parser("capture")
     c.add_argument("binary", type=Path)
     c.add_argument("run_dir", type=Path)
-    c.add_argument("--warmup-seconds", type=int, default=120)
+    c.add_argument("--warmup-seconds", type=int, default=WARMUP_SECONDS)
     r = sub.add_parser("reduce")
     r.add_argument("run_dir", type=Path)
     args = parser.parse_args()
