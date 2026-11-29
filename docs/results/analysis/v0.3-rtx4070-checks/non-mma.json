@@ -1,0 +1,92 @@
+{
+  "profile_sha256": "507149c3f2a56d38eff34eba1561a7a445eb9a35b0b3f1e17c22ab874a84d021",
+  "trials": [
+    "baseline",
+    "launch_overhead_us*0",
+    "launch_overhead_us*0.25",
+    "launch_overhead_us*4",
+    "host_launch_overhead_us*0",
+    "host_launch_overhead_us*0.25",
+    "host_launch_overhead_us*4",
+    "per_cta_launch_latency_ns*0",
+    "per_cta_launch_latency_ns*0.25",
+    "per_cta_launch_latency_ns*4",
+    "all_launch_fields*0",
+    "all_launch_fields*0.25",
+    "all_launch_fields*4"
+  ],
+  "core": {
+    "commit": "96e1eac86647f27146271c1627c98a94d993622b",
+    "dirty": false,
+    "result_class": "formal"
+  },
+  "verdict": "reject",
+  "field": {
+    "value": 10.0832,
+    "method": "cuda_fp32_fma_unrolled",
+    "clock_mhz": 2839.8762247332575
+  },
+  "winner": "ffma",
+  "ratio_mix_over_ffma": 0.8952497220818595,
+  "judged": [
+    {
+      "kernel": "ffma",
+      "warps_per_sm": 16,
+      "steps": 101228,
+      "measured": 10.083220108695652,
+      "predicted_b": 10.0832,
+      "miss_b": -1.9942732020217235e-06,
+      "rejects": false,
+      "predicted_a": 2.8962956845820487,
+      "miss_a": -0.7127608389621172,
+      "measured_per_mhz": 0.003550577279454174,
+      "predicted_b_per_mhz": 0.003550577279454174
+    },
+    {
+      "kernel": "mix",
+      "warps_per_sm": 16,
+      "steps": 8192,
+      "measured": 9.027,
+      "predicted_b": 10.0832,
+      "miss_b": 0.11700454192976628,
+      "rejects": true,
+      "predicted_a": 8.729376069063985,
+      "miss_a": -0.032970414416308214,
+      "measured_per_mhz": 0.0031717406215374874,
+      "predicted_b_per_mhz": 0.003550577279454174
+    }
+  ],
+  "mix_curve_b": [
+    {
+      "warps_per_sm": 1,
+      "measured": 2.1533,
+      "miss_b": 3.6826731063948355
+    },
+    {
+      "warps_per_sm": 2,
+      "measured": 4.296,
+      "miss_b": 1.347113594040969
+    },
+    {
+      "warps_per_sm": 4,
+      "measured": 8.5308,
+      "miss_b": 0.1819758990950444
+    },
+    {
+      "warps_per_sm": 8,
+      "measured": 8.888,
+      "miss_b": 0.13447344734473488
+    },
+    {
+      "warps_per_sm": 16,
+      "measured": 9.027,
+      "miss_b": 0.11700454192976628
+    },
+    {
+      "warps_per_sm": 32,
+      "measured": 9.0022,
+      "miss_b": 0.12008175779253949
+    }
+  ],
+  "gate_sha256": "65fe4ed9001230deeff6629e9925e834e19390fb0cbc109d9a4c34dd2b1f6949"
+}

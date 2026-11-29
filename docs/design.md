@@ -353,6 +353,14 @@ The missing mechanism is not found. The measured groups split by prefetch distan
 
 **Effect on users.** On GB10, memory-bound decode GEMMs whose DRAM traffic is past the MLP knee rank close together in the prediction. Their real order, which follows prefetch distance and tile, has to be measured on hardware.
 
+### 9.7 RTX 4070 F3 port-floor recheck
+
+The registered RTX 4070 F3 recheck failed on the one-campaign carry-over profile. For the 42 miss-merging points, MdAPE fell from 3.250792% to 2.786267%, a decrease of 0.464525 percentage points against a required decrease of more than 0.63 points. MAPE fell from 9.792786% to 3.434318%. F3 remains in the core and the GB10 choice stands. [RTX 4070 results](results/analysis/v0.3-rtx4070-check-results.md#f3-port-floor-recheck)
+
+### 9.8 RTX 4070 non-MMA issue field
+
+The registered same-device check rejected the measured issue field. At 16 warps per SM, the Reading B signed miss was -0.000199% for FFMA and +11.700454% for the FFMA/LOP3 mix, against a two-sided 10% limit. The field stays provisional. The RTX 4070 carry-over profile is ineligible for the v0.3 freeze. [RTX 4070 results](results/analysis/v0.3-rtx4070-check-results.md#same-device-non-mma-check)
+
 ## 10. Related work
 
 - [GPGPU-Sim](https://github.com/gpgpu-sim/gpgpu-sim_distribution) / [Accel-Sim](https://accel-sim.github.io/): cycle-level NVIDIA simulation; detailed but hours per large kernel and behind on recent architectures.

@@ -1,0 +1,517 @@
+{
+  "profile_sha256": "507149c3f2a56d38eff34eba1561a7a445eb9a35b0b3f1e17c22ab874a84d021",
+  "trials": [
+    "baseline",
+    "launch_overhead_us*0",
+    "launch_overhead_us*0.25",
+    "launch_overhead_us*4",
+    "host_launch_overhead_us*0",
+    "host_launch_overhead_us*0.25",
+    "host_launch_overhead_us*4",
+    "per_cta_launch_latency_ns*0",
+    "per_cta_launch_latency_ns*0.25",
+    "per_cta_launch_latency_ns*4",
+    "all_launch_fields*0",
+    "all_launch_fields*0.25",
+    "all_launch_fields*4"
+  ],
+  "rows": {
+    "miss_merging.mdape": {
+      "status": "failed",
+      "reason": null,
+      "trial_values": [
+        -0.004645245913219187,
+        -0.004645245913219187,
+        -0.004645245913219187,
+        -0.004645245913219187,
+        -0.004645245913219187,
+        -0.004645245913219187,
+        -0.004645245913219187,
+        -0.00464524591321952,
+        -0.0046452459132193535,
+        -0.00464524591321952,
+        -0.00464524591321952,
+        -0.0046452459132193535,
+        -0.00464524591321952
+      ],
+      "threshold": -0.0063,
+      "strict": true
+    },
+    "miss_merging.mape": {
+      "status": "passed",
+      "reason": null,
+      "trial_values": [
+        -0.06358468918505258,
+        -0.06358468918505258,
+        -0.06358468918505258,
+        -0.06358468918505258,
+        -0.06358468918505258,
+        -0.06358468918505258,
+        -0.06358468918505258,
+        -0.06358468918505267,
+        -0.06358468918505275,
+        -0.06358468918505267,
+        -0.06358468918505267,
+        -0.06358468918505275,
+        -0.06358468918505267
+      ],
+      "threshold": 0,
+      "strict": true
+    },
+    "unshared.n16 r1 4096B": {
+      "status": "passed",
+      "reason": null,
+      "trial_values": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "threshold": 0.005,
+      "strict": false
+    },
+    "unshared.n16 r1 8192B": {
+      "status": "passed",
+      "reason": null,
+      "trial_values": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "threshold": 0.005,
+      "strict": false
+    },
+    "unshared.n16 r1 16384B": {
+      "status": "passed",
+      "reason": null,
+      "trial_values": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "threshold": 0.005,
+      "strict": false
+    },
+    "unshared.n23 r1 4096B": {
+      "status": "passed",
+      "reason": null,
+      "trial_values": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "threshold": 0.005,
+      "strict": false
+    },
+    "unshared.n23 r1 8192B": {
+      "status": "passed",
+      "reason": null,
+      "trial_values": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "threshold": 0.005,
+      "strict": false
+    },
+    "unshared.n23 r1 16384B": {
+      "status": "passed",
+      "reason": null,
+      "trial_values": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "threshold": 0.005,
+      "strict": false
+    },
+    "unshared.n46 r1 4096B": {
+      "status": "passed",
+      "reason": null,
+      "trial_values": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "threshold": 0.005,
+      "strict": false
+    },
+    "unshared.n46 r1 8192B": {
+      "status": "passed",
+      "reason": null,
+      "trial_values": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "threshold": 0.005,
+      "strict": false
+    },
+    "unshared.n46 r1 16384B": {
+      "status": "passed",
+      "reason": null,
+      "trial_values": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "threshold": 0.005,
+      "strict": false
+    },
+    "unshared.n92 r1 4096B": {
+      "status": "passed",
+      "reason": null,
+      "trial_values": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "threshold": 0.005,
+      "strict": false
+    },
+    "unshared.n92 r1 8192B": {
+      "status": "passed",
+      "reason": null,
+      "trial_values": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "threshold": 0.005,
+      "strict": false
+    },
+    "unshared.n92 r1 16384B": {
+      "status": "passed",
+      "reason": null,
+      "trial_values": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "threshold": 0.005,
+      "strict": false
+    },
+    "port_floor_serial_fill.mdape": {
+      "status": "passed",
+      "reason": null,
+      "trial_values": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "threshold": 0.005,
+      "strict": false
+    },
+    "port_floor_serial_fill.mape": {
+      "status": "passed",
+      "reason": null,
+      "trial_values": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "threshold": 0.01,
+      "strict": false
+    },
+    "port_floor_sync_loop.mdape": {
+      "status": "passed",
+      "reason": null,
+      "trial_values": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "threshold": 0.005,
+      "strict": false
+    },
+    "port_floor_sync_loop.mape": {
+      "status": "passed",
+      "reason": null,
+      "trial_values": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "threshold": 0.01,
+      "strict": false
+    },
+    "closed_loop_dram.mdape": {
+      "status": "passed",
+      "reason": null,
+      "trial_values": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "threshold": 0.005,
+      "strict": false
+    },
+    "closed_loop_l2.mdape": {
+      "status": "passed",
+      "reason": null,
+      "trial_values": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "threshold": 0.005,
+      "strict": false
+    },
+    "closed_loop_mma.mdape": {
+      "status": "passed",
+      "reason": null,
+      "trial_values": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "threshold": 0.005,
+      "strict": false
+    },
+    "lsu_pipe.mdape": {
+      "status": "passed",
+      "reason": null,
+      "trial_values": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "threshold": 0.005,
+      "strict": false
+    },
+    "dependent_chain.mdape": {
+      "status": "passed",
+      "reason": null,
+      "trial_values": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "threshold": 0.005,
+      "strict": false
+    }
+  },
+  "numerical_check": {
+    "columns": {
+      "criterion_change": "dimensionless"
+    },
+    "relative": "abs(change) <= 1e-12 * abs(baseline); absolute 1e-12 at zero",
+    "dimensionless": "abs(change) <= 1e-12 * max(1, abs(baseline))",
+    "thresholds": "withhold if distance <= 1e-12 * max(1, abs(threshold))"
+  },
+  "spill_l1_boundary": "carried over, not rechecked",
+  "status": "failed",
+  "arm_sha256": {
+    "f0": "c82349f43dda3efcd021ca8700e5cbbaef6cc0dffc3b42e249e3e01d4df73fcf",
+    "f3": "cfa096ad0e1d760a3ee192e901d2f3e7084bbc3045fda0cc89bd9c619099e191"
+  }
+}

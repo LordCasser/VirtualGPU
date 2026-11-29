@@ -211,3 +211,7 @@ are outside this approval. Keep the carried values provisional
 until qualified measurements replace them. Register the WSL
 launch-timing and launch-cost diagnosis separately before taking
 new measurements.
+
+## Result
+
+[RTX 4070 registered results](../docs/results/analysis/v0.3-rtx4070-check-results.md)
