@@ -127,4 +127,5 @@ def qualify(valid_raws, inventory):
         **result,
         "status": "qualified",
         "process_medians": {point: cycles[point, 512] for point in points},
+        "short_process_medians": {point: cycles[point, 256] for point in points},
     }

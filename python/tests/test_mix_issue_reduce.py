@@ -6,12 +6,19 @@ from pathlib import Path
 import pytest
 
 from microbench.mix_issue_points import CALIBRATION, JUDGMENT, physical_inventory
-from microbench.mix_issue_reduce import artifact_type, digest, reduce_calibration, reduce_judgment
+from microbench.mix_issue_reduce import (
+    artifact_type,
+    canonical_bytes,
+    digest,
+    reduce_calibration,
+    reduce_judgment,
+    registration_manifest,
+)
 
 TOKEN = "a" * 64
 
 
-def archive(tmp_path, phase, *, wrong_schedule=False, stopped=False):
+def archive(tmp_path, phase, *, wrong_schedule=False, stopped=False, missing_amendment=False):
     device = "rtx4070"
     run_dir = tmp_path / phase / device
     run_dir.mkdir(parents=True)
@@ -27,6 +34,39 @@ def archive(tmp_path, phase, *, wrong_schedule=False, stopped=False):
         {"point": key, "body": body, "trips": 2048}
         for key, body in sorted(physical_inventory(phase))
     ]
+    registration = registration_manifest()
+    if missing_amendment:
+        registration.pop()
+    write("registration.json", registration)
+    policy = {"construction": "test source", "codegen_argv": ["-O3", "-std=c++17"]}
+    compiler_sha = write(
+        "compiler.json",
+        {
+            **header("compiler"),
+            "target": "sm_89",
+            "version": "test compiler",
+            "argv": ["nvcc", "-O3", "-arch=sm_89"],
+            "compiler_binary_sha256": TOKEN,
+            "binary_sha256": TOKEN,
+            "source_sha256": TOKEN,
+            "build_policy": policy,
+        },
+    )
+    variants = [{key: item[key] for key in ("point", "body")} for item in schedule]
+    allowlist_sha = write("allowlist.json", {**header("allowlist"), "variants": variants})
+    sass_sha = write(
+        "sass-check.json",
+        {
+            **header("sass-check"),
+            "binary_sha256": TOKEN,
+            "compiler_sha256": compiler_sha,
+            "allowlist_sha256": allowlist_sha,
+            "variants": [
+                {**row, "status": "passed", "sass_sha256": TOKEN, "resources_sha256": TOKEN}
+                for row in variants
+            ],
+        },
+    )
     schedule_sha = write(
         "schedule.json",
         {
@@ -40,8 +80,11 @@ def archive(tmp_path, phase, *, wrong_schedule=False, stopped=False):
         "schedule_sha256": schedule_sha,
         "binary_sha256": TOKEN,
         "code_sha256": TOKEN,
-        "registration_sha256": TOKEN,
-        "sass_sha256": TOKEN,
+        "registration_sha256": digest(canonical_bytes(registration)),
+        "sass_sha256": sass_sha,
+        "compiler_sha256": compiler_sha,
+        "allowlist_sha256": allowlist_sha,
+        "build_policy_sha256": digest(canonical_bytes(policy)),
     }
     if phase == JUDGMENT:
         manifest["prediction_sha256"] = TOKEN
@@ -64,6 +107,8 @@ def archive(tmp_path, phase, *, wrong_schedule=False, stopped=False):
         }
         if stopped:
             proc["error"] = "bad placement"
+            del proc["points"][0]["window_ns_samples"]
+            proc["points"].pop()
         entries.append(
             {
                 "status": "stopped" if stopped else "valid",
@@ -106,6 +151,8 @@ def test_reduction_is_typed_bound_and_never_reads_other_phase(
     assert len(result["bindings"]["raw_sha256"]) == 5
     assert len(result["rows"]) == len(physical_inventory(phase)) // 2
     assert set(row["median"] for row in result["rows"].values()) == {1.0}
+    assert all(row["short_process_medians"] == [1.0] * 5 for row in result["rows"].values())
+    assert set(row["short_median"] for row in result["rows"].values()) == {1.0}
     with pytest.raises(ValueError, match="directory"):
         reducer(other, "rtx4070")
 
@@ -124,9 +171,21 @@ def test_tampering_is_rejected_before_data_can_be_reduced(tmp_path):
         reduce_judgment(directory, "rtx4070")
 
 
+def test_self_consistent_registration_cannot_omit_amendment(tmp_path):
+    directory = archive(tmp_path, CALIBRATION, missing_amendment=True)
+    with pytest.raises(ValueError, match="omits, changes or reorders"):
+        reduce_calibration(directory, "rtx4070")
+
+
 def test_incomplete_judgment_does_not_release_samples(tmp_path):
     directory = archive(tmp_path, JUDGMENT, stopped=True)
     result = reduce_judgment(directory, "rtx4070")
     assert result["status"] == "not decided"
     assert result["reason"] == "bad placement"
     assert "rows" not in result
+    assert len(result["bindings"]["raw_sha256"]) == 1
+    process = result["descriptive"]["processes"][0]
+    assert process["status"] == "stopped"
+    assert process["points"][0]["launch_ns_samples"] == [2_000_000] * 15
+    assert process["points"][0]["window_ns_samples"] is None
+    assert process["points"][-1]["cycles_per_instruction_samples"] is None
