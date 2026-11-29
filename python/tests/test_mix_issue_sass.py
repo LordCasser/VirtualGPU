@@ -1,5 +1,7 @@
 """Synthetic proof and selection checks. No compiled fixtures or device required."""
 
+import hashlib
+import json
 from collections import Counter
 from dataclasses import replace
 
@@ -8,7 +10,9 @@ import pytest
 from microbench.mix_issue_kernel import emit_kernel, pack_warp_inputs
 from microbench.mix_issue_sass import (
     CHECKS,
+    ROTATION_PTX,
     Insn,
+    check_matrix,
     condition_matches,
     inspect_body,
     parameter_locations,
@@ -17,9 +21,10 @@ from microbench.mix_issue_sass import (
     prove_local_ratio,
     prove_terminal,
     select_inventory,
+    source_rotation_sites,
     validate_pair_terminals,
 )
-from microbench.mix_issue_static import static_matrix
+from microbench.mix_issue_static import generate, static_matrix
 from microbench.mix_issue_terminal import chain_order, prove_entry
 
 
@@ -100,7 +105,9 @@ PARAMS = {
 }
 
 
-def terminal_rows(arch="sm_89", *, swapped=False, convergence=False, copy_op=None, call=False):
+def terminal_rows(
+    arch="sm_89", *, swapped=False, convergence=False, copy_op=None, call=False, rotations=1
+):
     modern = arch == "sm_121"
     input_slot = PARAMS[arch]["input"][0]
     output_slot = PARAMS[arch]["output"][0]
@@ -128,7 +135,8 @@ def terminal_rows(arch="sm_89", *, swapped=False, convergence=False, copy_op=Non
     if call:
         append("CALL.REL.NOINC", f"{(len(rows) + 2) * 16:#x}", "@!P0")
     back = append("BRA", f"{start:#x}", "" if call else "@P0")
-    append("SHF.L.W.U32", "R8, R2, 0x5, R2")
+    for _ in range(rotations):
+        append("SHF.L.W.U32", "R8, R2, 0x5, R2")
     append("LOP3.LUT", "R8, R8, R4, RZ, 0x3c, !PT")
     append(
         "ISETP.GT.U32.AND" if swapped else "ISETP.LT.U32.AND",
@@ -468,3 +476,87 @@ def test_loading_threshold_after_first_start_marker_is_rejected(arch):
     rows.insert(clock, moved)
     with pytest.raises(ValueError, match="unsupported entry instruction"):
         terminal(fixture, arch)
+
+
+@pytest.mark.parametrize("arch", ["sm_89", "sm_121"])
+@pytest.mark.parametrize(
+    "opcode,shift",
+    [
+        ("SHF.L.W.U32", "0x5"),
+        ("SHF.L.W.U32.HI", "0x5"),
+        ("SHF.R.W.U32", "0x1b"),
+        ("SHF.R.W.U32.HI", "0x1b"),
+    ],
+)
+def test_registered_rotation_native_forms(arch, opcode, shift):
+    fixture = terminal_rows(arch)
+    rows = fixture[0]
+    i = next(i for i, row in enumerate(rows) if row.op.startswith("SHF."))
+    rows[i] = replace(rows[i], op=opcode, args=f"R8, R2, {shift}, R2")
+    (decoded,) = terminal(fixture, arch)["rotations"]
+    assert decoded == {"pc": f"{rows[i].pc:04x}", "opcode": opcode, "shift": shift}
+
+
+@pytest.mark.parametrize(
+    "opcode,operands,predicate",
+    [
+        ("SHF.R.W.U32.HI", "R8, R2, 0x5, R2", ""),
+        ("SHF.L.W.U32.HI", "R8, R2, 0x1b, R2", ""),
+        ("SHF.L.W.U32", "R8, R2, 0x6, R2", ""),
+        ("SHF.L.W.U32", "R8, R2, 0x100000005, R2", ""),
+        ("SHF.L.W.U32", "R8, R2, 0x5, R3", ""),
+        ("SHF.L.W.U32", "R8, 0x2, 0x5, 0x2", ""),
+        ("SHF.L.W.U32.EXTRA", "R8, R2, 0x5, R2", ""),
+        ("SHF.L.W.S32.HI", "R8, R2, 0x5, R2", ""),
+        ("SHF.L.W.U64", "R8, R2, 0x5, R2", ""),
+        ("SHF.L.W.U32.HI", "R8, R2, 0x5, R2", "@P4"),
+    ],
+)
+def test_unproved_rotation_native_forms_fail(opcode, operands, predicate):
+    fixture = terminal_rows()
+    rows = fixture[0]
+    i = next(i for i, row in enumerate(rows) if row.op.startswith("SHF."))
+    rows[i] = replace(rows[i], op=opcode, args=operands, pred=predicate)
+    with pytest.raises(ValueError, match="unsupported instruction form|predicated write"):
+        terminal(fixture)
+
+
+@pytest.mark.parametrize(
+    "rotations,message", [(0, "fold LUT"), (2, "precisely one rotate/XOR step per chain")]
+)
+def test_missing_or_redundant_rotation_fails(rotations, message):
+    with pytest.raises(ValueError, match=message):
+        terminal(terminal_rows(rotations=rotations))
+
+
+def test_bound_source_rotation_sites_and_rehashed_source_mutation(tmp_path):
+    bundle = tmp_path / "bundle"
+    generate(bundle)
+    source_file = bundle / "mix_issue.cu"
+    original = source_file.read_bytes()
+    variants = static_matrix()
+    sites = source_rotation_sites(original, variants)
+    source_lines = original.decode().splitlines()
+    for name, lines in sites.items():
+        assert len(lines) == variants[name]["chains"]
+        assert all(ROTATION_PTX in source_lines[line - 1] for line in lines)
+        first = max(i for i in range(lines[0]) if 'extern "C"' in source_lines[i])
+        assert name in source_lines[first]
+    receipt_path = tmp_path / "uncompiled-receipt.json"
+    assert check_matrix(bundle, receipt_path) == 1
+    receipt = json.loads(receipt_path.read_text())
+    assert receipt["decision"] == "stop"
+    assert receipt["source_sha256"] == hashlib.sha256(original).hexdigest()
+    assert receipt["rotation_ptx"] == ROTATION_PTX
+    changed = original.replace(ROTATION_PTX.encode(), b"shf.l.wrap.b32 hash, hash, hash, 6;", 1)
+    source_file.write_bytes(changed)
+    matrix_path = bundle / "matrix.json"
+    matrix = json.loads(matrix_path.read_text())
+    matrix["source_sha256"] = hashlib.sha256(changed).hexdigest()
+    matrix_path.write_text(json.dumps(matrix))
+    result = tmp_path / "receipt.json"
+    with pytest.raises(
+        ValueError, match="source differs from the registered generated kernel bytes"
+    ):
+        check_matrix(bundle, result)
+    assert not result.exists()

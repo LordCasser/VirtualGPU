@@ -21,7 +21,15 @@ PAIR_COPY = {"LDC.64", "ULDC.64", "LDCU.64"}
 WIDE = {"IMAD.WIDE.U32", "IMAD.WIDE.S32", "UIMAD.WIDE.U32"}
 LOADS = {"LDG.E": 1, "LDG.E.64": 2, "LDG.E.128": 4}
 STORES = {"STG.E": 1, "STG.E.64": 2, "STG.E.128": 4}
-ROTATE = {"SHF.L.W.U32": 5, "SHF.R.W.U32": 27}
+# These are candidate lowerings of the pinned PTX shf.l.wrap.b32 by five.
+# The suffix semantics are not independently established by public SASS docs.
+# The proof relies on correct PTX lowering and checks each use in the fold.
+ROTATE = {
+    "SHF.L.W.U32": "0x5",
+    "SHF.L.W.U32.HI": "0x5",
+    "SHF.R.W.U32": "0x1b",
+    "SHF.R.W.U32.HI": "0x1b",
+}
 
 
 def literal(word):
@@ -120,8 +128,8 @@ def effect(insn):
             values if op in LOADS else (),
             addr[0],
         )
-    if op in ROTATE and len(a) == 4 and a[1] == a[3] and literal(a[2]) == ROTATE[op]:
-        return Effect("rotate", (a[1],), registers(a[0], 1))
+    if op in ROTATE and len(a) == 4 and a[1] == a[3] and REG.fullmatch(a[1]) and a[2] == ROTATE[op]:
+        return Effect("rotate", (a[1],), registers(a[0], 1), a[2])
     if op == "LOP3.LUT" and len(a) == 6 and a[-1] == "!PT" and literal(a[-2]) is not None:
         if not all(scalar(word) for word in a[1:4]) or not 0 <= literal(a[-2]) <= 255:
             raise ValueError("invalid LUT")

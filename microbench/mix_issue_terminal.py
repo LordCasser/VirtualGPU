@@ -204,6 +204,7 @@ def prove_terminal(rows, start, back, currents, written, parameters, chains, opc
         state.write((reg,), (("chain", chain),))
     terminal = {row.pc: row for row in rows if row.pc > back.pc}
     fold = []
+    rotations = []
     comparison = None
     join = None
     prefix = []
@@ -230,6 +231,13 @@ def prove_terminal(rows, start, back, currents, written, parameters, chains, opc
                 raise ValueError("terminal rotate is not rotate-left-5 of the current fold")
             state.write(decoded.writes, (Fold(value.salt, value.chains, True),))
             fold.append("rotate")
+            rotations.append(
+                {
+                    "pc": f"{row.pc:04x}",
+                    "opcode": row.op,
+                    "shift": decoded.operand,
+                }
+            )
         elif kind == "lut" and comparison is None:
             values = tuple(state.read(reg) for reg in decoded.reads)
             state.write(decoded.writes, (exact_xor_lut(decoded, values),))
@@ -270,6 +278,7 @@ def prove_terminal(rows, start, back, currents, written, parameters, chains, opc
     paths_by_tag = paths if taken_tag == 0 else paths[::-1]
     return {
         "fold": fold,
+        "rotations": rotations,
         "native_prefix": prefix,
         "comparison": "unsigned fold < threshold",
         "branch": "split",
