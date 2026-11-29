@@ -1,0 +1,526 @@
+{
+ "status": "frozen before the capture",
+ "registration": "docs/results/analysis/v0.3-barrier-sync-form-registration.md",
+ "profile_sha256": "f5fa8ecccc7900bf409a2c06f6119fd57c1c915c5d97d537d152335612ab0006",
+ "core": {
+  "commit": "3790afe05c80c18829b9e0b87636d0b163fb3bfd",
+  "dirty": false,
+  "result_class": "formal"
+ },
+ "prediction_draws": 0,
+ "fixed_sync_ns_8_warps_one_buffer": 29.18,
+ "barrier_step_ns": [
+  {
+   "num_warps": 4,
+   "overhead_ns": {
+    "value": 7.796916489361703,
+    "rel_uncertainty": 0.0,
+    "unit": "ns",
+    "method": "barrier_step_empty_step_slope",
+    "source": "measured"
+   }
+  },
+  {
+   "num_warps": 8,
+   "overhead_ns": {
+    "value": 10.917284574468086,
+    "rel_uncertainty": 0.0,
+    "unit": "ns",
+    "method": "barrier_step_empty_step_slope",
+    "source": "measured"
+   }
+  }
+ ],
+ "unchanged_regression_points": {
+  "fixed_sync_ns": 8,
+  "stage_sync_overhead_ns": 10,
+  "sync_stage_loop": 564
+ },
+ "barrier_step_judge_sha256": "b478862cc0b48f9939ad8943fbbf9eb268a438e969bfd50e474328c489a920bd",
+ "freeze_manifest_sha256": "5957a0f9b74e92b10f5141b4f3160a0d6853abaedd258e3ee08658af3052205a",
+ "pilot_sha256": "5c6f0f57b40508e61bf368eeab4643ef9b29790179752074c74fc105a68e1bb9",
+ "sass_check_sha256": "fa63faa2a1c6d605e4c32426fed3c8da2527eccbfd59abc0d3524b993771ff01",
+ "points": {
+  "{\"barriers_per_step\": 0, \"ctas_per_sm\": 1, \"mma_chain_len\": 0, \"num_warps\": 4, \"stage_bytes\": 4096}": {
+   "current_ns": 227.95844229117813,
+   "form_ns": 227.95844229117813,
+   "launch_length": 6484
+  },
+  "{\"barriers_per_step\": 1, \"ctas_per_sm\": 1, \"mma_chain_len\": 0, \"num_warps\": 4, \"stage_bytes\": 4096}": {
+   "current_ns": 227.95844229117813,
+   "form_ns": 227.95844229117813,
+   "launch_length": 5272
+  },
+  "{\"barriers_per_step\": 2, \"ctas_per_sm\": 1, \"mma_chain_len\": 0, \"num_warps\": 4, \"stage_bytes\": 4096}": {
+   "current_ns": 227.95844229117813,
+   "form_ns": 235.75535878053984,
+   "launch_length": 4966
+  },
+  "{\"barriers_per_step\": 4, \"ctas_per_sm\": 1, \"mma_chain_len\": 0, \"num_warps\": 4, \"stage_bytes\": 4096}": {
+   "current_ns": 227.95844229117813,
+   "form_ns": 251.34919175926325,
+   "launch_length": 4615
+  },
+  "{\"barriers_per_step\": 8, \"ctas_per_sm\": 1, \"mma_chain_len\": 0, \"num_warps\": 4, \"stage_bytes\": 4096}": {
+   "current_ns": 227.95844229117813,
+   "form_ns": 282.53685771671,
+   "launch_length": 4071
+  },
+  "{\"barriers_per_step\": 14, \"ctas_per_sm\": 1, \"mma_chain_len\": 0, \"num_warps\": 4, \"stage_bytes\": 4096}": {
+   "current_ns": 227.95844229117813,
+   "form_ns": 329.31835665288025,
+   "launch_length": 3536
+  },
+  "{\"barriers_per_step\": 0, \"ctas_per_sm\": 2, \"mma_chain_len\": 0, \"num_warps\": 4, \"stage_bytes\": 4096}": {
+   "current_ns": 227.95844229117816,
+   "form_ns": 227.95844229117816,
+   "launch_length": 5562
+  },
+  "{\"barriers_per_step\": 1, \"ctas_per_sm\": 2, \"mma_chain_len\": 0, \"num_warps\": 4, \"stage_bytes\": 4096}": {
+   "current_ns": 227.95844229117816,
+   "form_ns": 227.95844229117816,
+   "launch_length": 4612
+  },
+  "{\"barriers_per_step\": 2, \"ctas_per_sm\": 2, \"mma_chain_len\": 0, \"num_warps\": 4, \"stage_bytes\": 4096}": {
+   "current_ns": 227.95844229117816,
+   "form_ns": 235.75535878053986,
+   "launch_length": 4640
+  },
+  "{\"barriers_per_step\": 4, \"ctas_per_sm\": 2, \"mma_chain_len\": 0, \"num_warps\": 4, \"stage_bytes\": 4096}": {
+   "current_ns": 227.95844229117816,
+   "form_ns": 251.34919175926328,
+   "launch_length": 4378
+  },
+  "{\"barriers_per_step\": 8, \"ctas_per_sm\": 2, \"mma_chain_len\": 0, \"num_warps\": 4, \"stage_bytes\": 4096}": {
+   "current_ns": 227.95844229117816,
+   "form_ns": 282.53685771671,
+   "launch_length": 3958
+  },
+  "{\"barriers_per_step\": 14, \"ctas_per_sm\": 2, \"mma_chain_len\": 0, \"num_warps\": 4, \"stage_bytes\": 4096}": {
+   "current_ns": 227.95844229117816,
+   "form_ns": 329.31835665288025,
+   "launch_length": 3379
+  },
+  "{\"barriers_per_step\": 0, \"ctas_per_sm\": 1, \"mma_chain_len\": 16, \"num_warps\": 4, \"stage_bytes\": 4096}": {
+   "current_ns": 337.43599501617285,
+   "form_ns": 337.43599501617285,
+   "launch_length": 3587
+  },
+  "{\"barriers_per_step\": 1, \"ctas_per_sm\": 1, \"mma_chain_len\": 16, \"num_warps\": 4, \"stage_bytes\": 4096}": {
+   "current_ns": 337.43599501617285,
+   "form_ns": 337.43599501617285,
+   "launch_length": 3177
+  },
+  "{\"barriers_per_step\": 2, \"ctas_per_sm\": 1, \"mma_chain_len\": 16, \"num_warps\": 4, \"stage_bytes\": 4096}": {
+   "current_ns": 337.43599501617285,
+   "form_ns": 345.23291150553456,
+   "launch_length": 3079
+  },
+  "{\"barriers_per_step\": 4, \"ctas_per_sm\": 1, \"mma_chain_len\": 16, \"num_warps\": 4, \"stage_bytes\": 4096}": {
+   "current_ns": 337.43599501617285,
+   "form_ns": 360.826744484258,
+   "launch_length": 3239
+  },
+  "{\"barriers_per_step\": 8, \"ctas_per_sm\": 1, \"mma_chain_len\": 16, \"num_warps\": 4, \"stage_bytes\": 4096}": {
+   "current_ns": 337.43599501617285,
+   "form_ns": 392.0144104417048,
+   "launch_length": 2947
+  },
+  "{\"barriers_per_step\": 14, \"ctas_per_sm\": 1, \"mma_chain_len\": 16, \"num_warps\": 4, \"stage_bytes\": 4096}": {
+   "current_ns": 337.43599501617285,
+   "form_ns": 438.7959093778751,
+   "launch_length": 2660
+  },
+  "{\"barriers_per_step\": 0, \"ctas_per_sm\": 2, \"mma_chain_len\": 16, \"num_warps\": 4, \"stage_bytes\": 4096}": {
+   "current_ns": 402.5760373878035,
+   "form_ns": 402.5760373878035,
+   "launch_length": 3272
+  },
+  "{\"barriers_per_step\": 1, \"ctas_per_sm\": 2, \"mma_chain_len\": 16, \"num_warps\": 4, \"stage_bytes\": 4096}": {
+   "current_ns": 402.5760373878035,
+   "form_ns": 402.5760373878035,
+   "launch_length": 3043
+  },
+  "{\"barriers_per_step\": 2, \"ctas_per_sm\": 2, \"mma_chain_len\": 16, \"num_warps\": 4, \"stage_bytes\": 4096}": {
+   "current_ns": 402.5760373878035,
+   "form_ns": 415.77458072645925,
+   "launch_length": 2931
+  },
+  "{\"barriers_per_step\": 4, \"ctas_per_sm\": 2, \"mma_chain_len\": 16, \"num_warps\": 4, \"stage_bytes\": 4096}": {
+   "current_ns": 402.5760373878035,
+   "form_ns": 442.4822187735386,
+   "launch_length": 2969
+  },
+  "{\"barriers_per_step\": 8, \"ctas_per_sm\": 2, \"mma_chain_len\": 16, \"num_warps\": 4, \"stage_bytes\": 4096}": {
+   "current_ns": 402.5760373878035,
+   "form_ns": 496.9667536262557,
+   "launch_length": 2922
+  },
+  "{\"barriers_per_step\": 14, \"ctas_per_sm\": 2, \"mma_chain_len\": 16, \"num_warps\": 4, \"stage_bytes\": 4096}": {
+   "current_ns": 402.5760373878035,
+   "form_ns": 580.7967165460784,
+   "launch_length": 2538
+  },
+  "{\"barriers_per_step\": 0, \"ctas_per_sm\": 1, \"mma_chain_len\": 0, \"num_warps\": 4, \"stage_bytes\": 16384}": {
+   "current_ns": 424.09376916471246,
+   "form_ns": 424.09376916471246,
+   "launch_length": 3598
+  },
+  "{\"barriers_per_step\": 1, \"ctas_per_sm\": 1, \"mma_chain_len\": 0, \"num_warps\": 4, \"stage_bytes\": 16384}": {
+   "current_ns": 424.09376916471246,
+   "form_ns": 424.09376916471246,
+   "launch_length": 2701
+  },
+  "{\"barriers_per_step\": 2, \"ctas_per_sm\": 1, \"mma_chain_len\": 0, \"num_warps\": 4, \"stage_bytes\": 16384}": {
+   "current_ns": 424.09376916471246,
+   "form_ns": 431.89068565407416,
+   "launch_length": 2613
+  },
+  "{\"barriers_per_step\": 4, \"ctas_per_sm\": 1, \"mma_chain_len\": 0, \"num_warps\": 4, \"stage_bytes\": 16384}": {
+   "current_ns": 424.09376916471246,
+   "form_ns": 447.48451863279763,
+   "launch_length": 2565
+  },
+  "{\"barriers_per_step\": 8, \"ctas_per_sm\": 1, \"mma_chain_len\": 0, \"num_warps\": 4, \"stage_bytes\": 16384}": {
+   "current_ns": 424.09376916471246,
+   "form_ns": 478.67218459024434,
+   "launch_length": 2415
+  },
+  "{\"barriers_per_step\": 14, \"ctas_per_sm\": 1, \"mma_chain_len\": 0, \"num_warps\": 4, \"stage_bytes\": 16384}": {
+   "current_ns": 424.09376916471246,
+   "form_ns": 525.4536835264146,
+   "launch_length": 2221
+  },
+  "{\"barriers_per_step\": 0, \"ctas_per_sm\": 2, \"mma_chain_len\": 0, \"num_warps\": 4, \"stage_bytes\": 16384}": {
+   "current_ns": 747.5859749489988,
+   "form_ns": 747.5859749489988,
+   "launch_length": 1804
+  },
+  "{\"barriers_per_step\": 1, \"ctas_per_sm\": 2, \"mma_chain_len\": 0, \"num_warps\": 4, \"stage_bytes\": 16384}": {
+   "current_ns": 747.5859749489988,
+   "form_ns": 747.5859749489988,
+   "launch_length": 1624
+  },
+  "{\"barriers_per_step\": 2, \"ctas_per_sm\": 2, \"mma_chain_len\": 0, \"num_warps\": 4, \"stage_bytes\": 16384}": {
+   "current_ns": 747.5859749489988,
+   "form_ns": 747.5859749489988,
+   "launch_length": 1576
+  },
+  "{\"barriers_per_step\": 4, \"ctas_per_sm\": 2, \"mma_chain_len\": 0, \"num_warps\": 4, \"stage_bytes\": 16384}": {
+   "current_ns": 747.5859749489988,
+   "form_ns": 747.5859749489988,
+   "launch_length": 1592
+  },
+  "{\"barriers_per_step\": 8, \"ctas_per_sm\": 2, \"mma_chain_len\": 0, \"num_warps\": 4, \"stage_bytes\": 16384}": {
+   "current_ns": 747.5859749489988,
+   "form_ns": 747.5859749489988,
+   "launch_length": 1545
+  },
+  "{\"barriers_per_step\": 14, \"ctas_per_sm\": 2, \"mma_chain_len\": 0, \"num_warps\": 4, \"stage_bytes\": 16384}": {
+   "current_ns": 747.5859749489988,
+   "form_ns": 747.5859749489988,
+   "launch_length": 1503
+  },
+  "{\"barriers_per_step\": 0, \"ctas_per_sm\": 1, \"mma_chain_len\": 16, \"num_warps\": 4, \"stage_bytes\": 16384}": {
+   "current_ns": 533.5713218897074,
+   "form_ns": 533.5713218897074,
+   "launch_length": 2749
+  },
+  "{\"barriers_per_step\": 1, \"ctas_per_sm\": 1, \"mma_chain_len\": 16, \"num_warps\": 4, \"stage_bytes\": 16384}": {
+   "current_ns": 533.5713218897074,
+   "form_ns": 533.5713218897074,
+   "launch_length": 2081
+  },
+  "{\"barriers_per_step\": 2, \"ctas_per_sm\": 1, \"mma_chain_len\": 16, \"num_warps\": 4, \"stage_bytes\": 16384}": {
+   "current_ns": 533.5713218897074,
+   "form_ns": 541.3682383790691,
+   "launch_length": 2029
+  },
+  "{\"barriers_per_step\": 4, \"ctas_per_sm\": 1, \"mma_chain_len\": 16, \"num_warps\": 4, \"stage_bytes\": 16384}": {
+   "current_ns": 533.5713218897074,
+   "form_ns": 556.9620713577925,
+   "launch_length": 2006
+  },
+  "{\"barriers_per_step\": 8, \"ctas_per_sm\": 1, \"mma_chain_len\": 16, \"num_warps\": 4, \"stage_bytes\": 16384}": {
+   "current_ns": 533.5713218897074,
+   "form_ns": 588.1497373152393,
+   "launch_length": 1891
+  },
+  "{\"barriers_per_step\": 14, \"ctas_per_sm\": 1, \"mma_chain_len\": 16, \"num_warps\": 4, \"stage_bytes\": 16384}": {
+   "current_ns": 533.5713218897074,
+   "form_ns": 634.9312362514096,
+   "launch_length": 1784
+  },
+  "{\"barriers_per_step\": 0, \"ctas_per_sm\": 2, \"mma_chain_len\": 16, \"num_warps\": 4, \"stage_bytes\": 16384}": {
+   "current_ns": 747.585974948999,
+   "form_ns": 747.585974948999,
+   "launch_length": 1763
+  },
+  "{\"barriers_per_step\": 1, \"ctas_per_sm\": 2, \"mma_chain_len\": 16, \"num_warps\": 4, \"stage_bytes\": 16384}": {
+   "current_ns": 747.585974948999,
+   "form_ns": 747.585974948999,
+   "launch_length": 1373
+  },
+  "{\"barriers_per_step\": 2, \"ctas_per_sm\": 2, \"mma_chain_len\": 16, \"num_warps\": 4, \"stage_bytes\": 16384}": {
+   "current_ns": 747.585974948999,
+   "form_ns": 747.585974948999,
+   "launch_length": 1364
+  },
+  "{\"barriers_per_step\": 4, \"ctas_per_sm\": 2, \"mma_chain_len\": 16, \"num_warps\": 4, \"stage_bytes\": 16384}": {
+   "current_ns": 747.585974948999,
+   "form_ns": 747.585974948999,
+   "launch_length": 1349
+  },
+  "{\"barriers_per_step\": 8, \"ctas_per_sm\": 2, \"mma_chain_len\": 16, \"num_warps\": 4, \"stage_bytes\": 16384}": {
+   "current_ns": 747.585974948999,
+   "form_ns": 749.8961587688653,
+   "launch_length": 1319
+  },
+  "{\"barriers_per_step\": 14, \"ctas_per_sm\": 2, \"mma_chain_len\": 16, \"num_warps\": 4, \"stage_bytes\": 16384}": {
+   "current_ns": 747.585974948999,
+   "form_ns": 825.7918853597621,
+   "launch_length": 1268
+  },
+  "{\"barriers_per_step\": 0, \"ctas_per_sm\": 1, \"mma_chain_len\": 0, \"num_warps\": 8, \"stage_bytes\": 4096}": {
+   "current_ns": 231.10844229117814,
+   "form_ns": 231.10844229117814,
+   "launch_length": 6905
+  },
+  "{\"barriers_per_step\": 1, \"ctas_per_sm\": 1, \"mma_chain_len\": 0, \"num_warps\": 8, \"stage_bytes\": 4096}": {
+   "current_ns": 231.10844229117814,
+   "form_ns": 231.10844229117814,
+   "launch_length": 5232
+  },
+  "{\"barriers_per_step\": 2, \"ctas_per_sm\": 1, \"mma_chain_len\": 0, \"num_warps\": 8, \"stage_bytes\": 4096}": {
+   "current_ns": 231.10844229117814,
+   "form_ns": 242.02572686564625,
+   "launch_length": 5009
+  },
+  "{\"barriers_per_step\": 4, \"ctas_per_sm\": 1, \"mma_chain_len\": 0, \"num_warps\": 8, \"stage_bytes\": 4096}": {
+   "current_ns": 231.10844229117814,
+   "form_ns": 263.86029601458233,
+   "launch_length": 4501
+  },
+  "{\"barriers_per_step\": 8, \"ctas_per_sm\": 1, \"mma_chain_len\": 0, \"num_warps\": 8, \"stage_bytes\": 4096}": {
+   "current_ns": 231.10844229117814,
+   "form_ns": 307.52943431245467,
+   "launch_length": 3857
+  },
+  "{\"barriers_per_step\": 14, \"ctas_per_sm\": 1, \"mma_chain_len\": 0, \"num_warps\": 8, \"stage_bytes\": 4096}": {
+   "current_ns": 231.10844229117814,
+   "form_ns": 373.0331417592632,
+   "launch_length": 3316
+  },
+  "{\"barriers_per_step\": 0, \"ctas_per_sm\": 2, \"mma_chain_len\": 0, \"num_warps\": 8, \"stage_bytes\": 4096}": {
+   "current_ns": 231.10844229117814,
+   "form_ns": 231.10844229117814,
+   "launch_length": 6206
+  },
+  "{\"barriers_per_step\": 1, \"ctas_per_sm\": 2, \"mma_chain_len\": 0, \"num_warps\": 8, \"stage_bytes\": 4096}": {
+   "current_ns": 231.10844229117814,
+   "form_ns": 231.10844229117814,
+   "launch_length": 4826
+  },
+  "{\"barriers_per_step\": 2, \"ctas_per_sm\": 2, \"mma_chain_len\": 0, \"num_warps\": 8, \"stage_bytes\": 4096}": {
+   "current_ns": 231.10844229117814,
+   "form_ns": 242.02572686564625,
+   "launch_length": 4552
+  },
+  "{\"barriers_per_step\": 4, \"ctas_per_sm\": 2, \"mma_chain_len\": 0, \"num_warps\": 8, \"stage_bytes\": 4096}": {
+   "current_ns": 231.10844229117814,
+   "form_ns": 263.8602960145824,
+   "launch_length": 4289
+  },
+  "{\"barriers_per_step\": 8, \"ctas_per_sm\": 2, \"mma_chain_len\": 0, \"num_warps\": 8, \"stage_bytes\": 4096}": {
+   "current_ns": 231.10844229117814,
+   "form_ns": 307.5294343124547,
+   "launch_length": 3700
+  },
+  "{\"barriers_per_step\": 14, \"ctas_per_sm\": 2, \"mma_chain_len\": 0, \"num_warps\": 8, \"stage_bytes\": 4096}": {
+   "current_ns": 231.10844229117814,
+   "form_ns": 373.03314175926323,
+   "launch_length": 3167
+  },
+  "{\"barriers_per_step\": 0, \"ctas_per_sm\": 1, \"mma_chain_len\": 16, \"num_warps\": 8, \"stage_bytes\": 4096}": {
+   "current_ns": 434.9133013776698,
+   "form_ns": 434.9133013776698,
+   "launch_length": 3699
+  },
+  "{\"barriers_per_step\": 1, \"ctas_per_sm\": 1, \"mma_chain_len\": 16, \"num_warps\": 8, \"stage_bytes\": 4096}": {
+   "current_ns": 434.9133013776698,
+   "form_ns": 434.9133013776698,
+   "launch_length": 2618
+  },
+  "{\"barriers_per_step\": 2, \"ctas_per_sm\": 1, \"mma_chain_len\": 16, \"num_warps\": 8, \"stage_bytes\": 4096}": {
+   "current_ns": 434.9133013776698,
+   "form_ns": 445.830585952138,
+   "launch_length": 2532
+  },
+  "{\"barriers_per_step\": 4, \"ctas_per_sm\": 1, \"mma_chain_len\": 16, \"num_warps\": 8, \"stage_bytes\": 4096}": {
+   "current_ns": 434.9133013776698,
+   "form_ns": 467.66515510107405,
+   "launch_length": 2416
+  },
+  "{\"barriers_per_step\": 8, \"ctas_per_sm\": 1, \"mma_chain_len\": 16, \"num_warps\": 8, \"stage_bytes\": 4096}": {
+   "current_ns": 434.9133013776698,
+   "form_ns": 511.33429339894633,
+   "launch_length": 2221
+  },
+  "{\"barriers_per_step\": 14, \"ctas_per_sm\": 1, \"mma_chain_len\": 16, \"num_warps\": 8, \"stage_bytes\": 4096}": {
+   "current_ns": 434.9133013776698,
+   "form_ns": 576.8380008457551,
+   "launch_length": 2005
+  },
+  "{\"barriers_per_step\": 0, \"ctas_per_sm\": 2, \"mma_chain_len\": 16, \"num_warps\": 8, \"stage_bytes\": 4096}": {
+   "current_ns": 573.7596106142698,
+   "form_ns": 573.7596106142698,
+   "launch_length": 2898
+  },
+  "{\"barriers_per_step\": 1, \"ctas_per_sm\": 2, \"mma_chain_len\": 16, \"num_warps\": 8, \"stage_bytes\": 4096}": {
+   "current_ns": 573.7596106142698,
+   "form_ns": 573.7596106142698,
+   "launch_length": 2447
+  },
+  "{\"barriers_per_step\": 2, \"ctas_per_sm\": 2, \"mma_chain_len\": 16, \"num_warps\": 8, \"stage_bytes\": 4096}": {
+   "current_ns": 573.7596106142698,
+   "form_ns": 593.5791529331583,
+   "launch_length": 2394
+  },
+  "{\"barriers_per_step\": 4, \"ctas_per_sm\": 2, \"mma_chain_len\": 16, \"num_warps\": 8, \"stage_bytes\": 4096}": {
+   "current_ns": 573.7596106142698,
+   "form_ns": 633.500473111756,
+   "launch_length": 2314
+  },
+  "{\"barriers_per_step\": 8, \"ctas_per_sm\": 2, \"mma_chain_len\": 16, \"num_warps\": 8, \"stage_bytes\": 4096}": {
+   "current_ns": 573.7596106142698,
+   "form_ns": 714.303330629498,
+   "launch_length": 2133
+  },
+  "{\"barriers_per_step\": 14, \"ctas_per_sm\": 2, \"mma_chain_len\": 16, \"num_warps\": 8, \"stage_bytes\": 4096}": {
+   "current_ns": 573.7596106142698,
+   "form_ns": 837.3629652825188,
+   "launch_length": 1931
+  },
+  "{\"barriers_per_step\": 0, \"ctas_per_sm\": 1, \"mma_chain_len\": 0, \"num_warps\": 8, \"stage_bytes\": 16384}": {
+   "current_ns": 427.24376916471243,
+   "form_ns": 427.24376916471243,
+   "launch_length": 3674
+  },
+  "{\"barriers_per_step\": 1, \"ctas_per_sm\": 1, \"mma_chain_len\": 0, \"num_warps\": 8, \"stage_bytes\": 16384}": {
+   "current_ns": 427.24376916471243,
+   "form_ns": 427.24376916471243,
+   "launch_length": 2621
+  },
+  "{\"barriers_per_step\": 2, \"ctas_per_sm\": 1, \"mma_chain_len\": 0, \"num_warps\": 8, \"stage_bytes\": 16384}": {
+   "current_ns": 427.24376916471243,
+   "form_ns": 438.16105373918055,
+   "launch_length": 2579
+  },
+  "{\"barriers_per_step\": 4, \"ctas_per_sm\": 1, \"mma_chain_len\": 0, \"num_warps\": 8, \"stage_bytes\": 16384}": {
+   "current_ns": 427.24376916471243,
+   "form_ns": 459.99562288811666,
+   "launch_length": 2531
+  },
+  "{\"barriers_per_step\": 8, \"ctas_per_sm\": 1, \"mma_chain_len\": 0, \"num_warps\": 8, \"stage_bytes\": 16384}": {
+   "current_ns": 427.24376916471243,
+   "form_ns": 503.664761185989,
+   "launch_length": 2317
+  },
+  "{\"barriers_per_step\": 14, \"ctas_per_sm\": 1, \"mma_chain_len\": 0, \"num_warps\": 8, \"stage_bytes\": 16384}": {
+   "current_ns": 427.24376916471243,
+   "form_ns": 569.1684686327975,
+   "launch_length": 2105
+  },
+  "{\"barriers_per_step\": 0, \"ctas_per_sm\": 2, \"mma_chain_len\": 0, \"num_warps\": 8, \"stage_bytes\": 16384}": {
+   "current_ns": 747.5859749489989,
+   "form_ns": 747.5859749489989,
+   "launch_length": 1824
+  },
+  "{\"barriers_per_step\": 1, \"ctas_per_sm\": 2, \"mma_chain_len\": 0, \"num_warps\": 8, \"stage_bytes\": 16384}": {
+   "current_ns": 747.5859749489989,
+   "form_ns": 747.5859749489989,
+   "launch_length": 1606
+  },
+  "{\"barriers_per_step\": 2, \"ctas_per_sm\": 2, \"mma_chain_len\": 0, \"num_warps\": 8, \"stage_bytes\": 16384}": {
+   "current_ns": 747.5859749489989,
+   "form_ns": 747.5859749489989,
+   "launch_length": 1592
+  },
+  "{\"barriers_per_step\": 4, \"ctas_per_sm\": 2, \"mma_chain_len\": 0, \"num_warps\": 8, \"stage_bytes\": 16384}": {
+   "current_ns": 747.5859749489989,
+   "form_ns": 747.5859749489989,
+   "launch_length": 1604
+  },
+  "{\"barriers_per_step\": 8, \"ctas_per_sm\": 2, \"mma_chain_len\": 0, \"num_warps\": 8, \"stage_bytes\": 16384}": {
+   "current_ns": 747.5859749489989,
+   "form_ns": 747.5859749489989,
+   "launch_length": 1522
+  },
+  "{\"barriers_per_step\": 14, \"ctas_per_sm\": 2, \"mma_chain_len\": 0, \"num_warps\": 8, \"stage_bytes\": 16384}": {
+   "current_ns": 747.5859749489989,
+   "form_ns": 747.5859749489989,
+   "launch_length": 1516
+  },
+  "{\"barriers_per_step\": 0, \"ctas_per_sm\": 1, \"mma_chain_len\": 16, \"num_warps\": 8, \"stage_bytes\": 16384}": {
+   "current_ns": 631.0486282512044,
+   "form_ns": 631.0486282512044,
+   "launch_length": 2951
+  },
+  "{\"barriers_per_step\": 1, \"ctas_per_sm\": 1, \"mma_chain_len\": 16, \"num_warps\": 8, \"stage_bytes\": 16384}": {
+   "current_ns": 631.0486282512044,
+   "form_ns": 631.0486282512044,
+   "launch_length": 1846
+  },
+  "{\"barriers_per_step\": 2, \"ctas_per_sm\": 1, \"mma_chain_len\": 16, \"num_warps\": 8, \"stage_bytes\": 16384}": {
+   "current_ns": 631.0486282512044,
+   "form_ns": 641.9659128256725,
+   "launch_length": 1783
+  },
+  "{\"barriers_per_step\": 4, \"ctas_per_sm\": 1, \"mma_chain_len\": 16, \"num_warps\": 8, \"stage_bytes\": 16384}": {
+   "current_ns": 631.0486282512044,
+   "form_ns": 663.8004819746086,
+   "launch_length": 1762
+  },
+  "{\"barriers_per_step\": 8, \"ctas_per_sm\": 1, \"mma_chain_len\": 16, \"num_warps\": 8, \"stage_bytes\": 16384}": {
+   "current_ns": 631.0486282512044,
+   "form_ns": 707.4696202724809,
+   "launch_length": 1658
+  },
+  "{\"barriers_per_step\": 14, \"ctas_per_sm\": 1, \"mma_chain_len\": 16, \"num_warps\": 8, \"stage_bytes\": 16384}": {
+   "current_ns": 631.0486282512044,
+   "form_ns": 772.9733277192894,
+   "launch_length": 1527
+  },
+  "{\"barriers_per_step\": 0, \"ctas_per_sm\": 2, \"mma_chain_len\": 16, \"num_warps\": 8, \"stage_bytes\": 16384}": {
+   "current_ns": 819.4037343114636,
+   "form_ns": 819.4037343114636,
+   "launch_length": 1800
+  },
+  "{\"barriers_per_step\": 1, \"ctas_per_sm\": 2, \"mma_chain_len\": 16, \"num_warps\": 8, \"stage_bytes\": 16384}": {
+   "current_ns": 819.4037343114636,
+   "form_ns": 819.4037343114636,
+   "launch_length": 1474
+  },
+  "{\"barriers_per_step\": 2, \"ctas_per_sm\": 2, \"mma_chain_len\": 16, \"num_warps\": 8, \"stage_bytes\": 16384}": {
+   "current_ns": 819.4037343114636,
+   "form_ns": 837.4042599657757,
+   "launch_length": 1447
+  },
+  "{\"barriers_per_step\": 4, \"ctas_per_sm\": 2, \"mma_chain_len\": 16, \"num_warps\": 8, \"stage_bytes\": 16384}": {
+   "current_ns": 819.4037343114636,
+   "form_ns": 873.7457254498877,
+   "launch_length": 1429
+  },
+  "{\"barriers_per_step\": 8, \"ctas_per_sm\": 2, \"mma_chain_len\": 16, \"num_warps\": 8, \"stage_bytes\": 16384}": {
+   "current_ns": 819.4037343114636,
+   "form_ns": 947.657147985532,
+   "launch_length": 1411
+  },
+  "{\"barriers_per_step\": 14, \"ctas_per_sm\": 2, \"mma_chain_len\": 16, \"num_warps\": 8, \"stage_bytes\": 16384}": {
+   "current_ns": 819.4037343114636,
+   "form_ns": 1061.1204392519865,
+   "launch_length": 1354
+  }
+ },
+ "excluded": {}
+}
