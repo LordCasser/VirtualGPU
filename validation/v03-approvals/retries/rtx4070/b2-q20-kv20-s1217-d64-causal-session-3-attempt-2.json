@@ -1,0 +1,10 @@
+{
+  "status": "retry_approved",
+  "timestamp_utc": "2026-11-29T01:04:51.931211+00:00",
+  "device": "rtx4070",
+  "case_id": "b2-q20-kv20-s1217-d64-causal",
+  "session": 3,
+  "attempt": 2,
+  "capture_approval_sha256": "65c5ecfbc4a6c49842e035537cb51352fc4daf41e28ff44f41de900d87f3bd10",
+  "failed_receipt_sha256": "9406dcf4b7e2a7488bfe416b6fa9765439c38a87319859798d9556cfedcd335b"
+}
