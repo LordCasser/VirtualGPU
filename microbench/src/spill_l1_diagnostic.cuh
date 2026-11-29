@@ -141,6 +141,11 @@ static double run_s(LaunchSchedule& schedule, int samples, int warmup) {
         });
     std::printf(",\"window_ns_samples\":");
     print_list(timed.observed);
+    std::printf(",\"latency_ns_samples\":[");
+    for (size_t sample = 0; sample < timed.observed.size(); ++sample) {
+      std::printf("%s%.4f", sample ? ", " : "", timed.observed[sample] / timed.length);
+    }
+    std::printf("]");
     std::printf("}");
   }
   CUDA_CHECK(cudaEventDestroy(start));

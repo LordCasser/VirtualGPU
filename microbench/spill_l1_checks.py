@@ -43,7 +43,7 @@ def lb_source_pair():
     )
     end = old.index("\ntemplate <bool SERIAL_CHAIN>", start)
     current = (ROOT / "microbench/src/spill_l1_local.cuh").read_text()
-    return old[start:end], current[current.index("template <int FRAME_U32"):]
+    return old[start:end], current[current.index("template <int FRAME_U32") :]
 
 
 def legacy_checks():
@@ -181,16 +181,18 @@ def normalized_lb_loop(rows):
     """Select the innermost single interval containing all LB reload instructions."""
     decoded = []
     for address, instruction, *_ in rows:
-        predicate, body = instruction.split(maxsplit=1) if instruction.startswith("@") else (
-            "", instruction
+        predicate, body = (
+            instruction.split(maxsplit=1) if instruction.startswith("@") else ("", instruction)
         )
         opcode, *operands = body.split(maxsplit=1)
         args = operands[0] if operands else ""
         decoded.append((address, opcode, args, predicate))
     loads = [addr for addr, op, _, _ in decoded if scalar_load(op, True)]
-    intervals = [
-        (lo, hi) for lo, hi in backwards_edges(decoded) if lo <= min(loads) and max(loads) <= hi
-    ] if loads else []
+    intervals = (
+        [(lo, hi) for lo, hi in backwards_edges(decoded) if lo <= min(loads) and max(loads) <= hi]
+        if loads
+        else []
+    )
     if not intervals:
         raise ValueError("No LB outer loop contains the complete load body")
     lo, hi = min(intervals, key=lambda interval: interval[1] - interval[0])
@@ -222,19 +224,29 @@ def compare_lb(sass, usage):
             ),
             (None, None, None),
         )
-        results.append({
-            "frame_bytes_per_thread": frame,
-            "original_resources": registered[frame],
-            "instrumented_resources": instrumented["LB", frame],
-            "resources_identical": registered[frame] == instrumented["LB", frame],
-            "original_loop_instructions": len(old),
-            "instrumented_loop_instructions": len(new),
-            "loop_identical": index is None,
-            "first_difference": index,
-            "original_instruction": expected,
-            "instrumented_instruction": actual,
-        })
+        results.append(
+            {
+                "frame_bytes_per_thread": frame,
+                "original_resources": registered[frame],
+                "instrumented_resources": instrumented["LB", frame],
+                "resources_identical": registered[frame] == instrumented["LB", frame],
+                "original_loop_instructions": len(old),
+                "instrumented_loop_instructions": len(new),
+                "loop_identical": index is None,
+                "first_difference": index,
+                "original_instruction": expected,
+                "instrumented_instruction": actual,
+            }
+        )
     return results
+
+
+def lb_matches(pairs):
+    return (
+        len(pairs) == 3
+        and {pair["frame_bytes_per_thread"] for pair in pairs} == set(spill_l1.FRAMES)
+        and all(pair["resources_identical"] and pair["loop_identical"] for pair in pairs)
+    )
 
 
 def backwards_edges(instructions):
@@ -338,16 +350,21 @@ def static(binary, tool, output):
     for name, command in args.items():
         with (output / name).open("xb") as stream:
             subprocess.run([tool, *command], stdout=stream, check=True)
-    sass, ptx, usage = ((output / name).read_text() for name in ("sass.txt", "ptx.txt", "resources.txt"))
+    sass, ptx, usage = (
+        (output / name).read_text() for name in ("sass.txt", "ptx.txt", "resources.txt")
+    )
     static_rows = extract_rows(sass, ptx, usage)
     legacy = legacy_checks()
     old, new = lb_source_pair()
     with (output / "lb-source.diff").open("x") as stream:
-        stream.writelines(difflib.unified_diff(
-            old.splitlines(keepends=True), new.splitlines(keepends=True),
-            fromfile=f"{LEGACY}:microbench/src/m2_kernels.cuh",
-            tofile="microbench/src/spill_l1_local.cuh",
-        ))
+        stream.writelines(
+            difflib.unified_diff(
+                old.splitlines(keepends=True),
+                new.splitlines(keepends=True),
+                fromfile=f"{LEGACY}:microbench/src/m2_kernels.cuh",
+                tofile="microbench/src/spill_l1_local.cuh",
+            )
+        )
     return {
         "schema": 1,
         "binary_sha256": sha(binary),
@@ -466,13 +483,10 @@ def require_preflight(path, binary):
     static_record = json.loads((evidence / "static.json").read_text())
     if static_record["binary_sha256"] != packet["binary_sha256"]:
         raise ValueError("Static check used a different measurement binary")
-    pairs = static_record["lb_comparison"]
-    if (
-        len(pairs) != 3
-        or {p["frame_bytes_per_thread"] for p in pairs} != set(spill_l1.FRAMES)
-        or not all(p["resources_identical"] and p["loop_identical"] for p in pairs)
-    ):
-        raise ValueError("The instrumented LB does not match the uninstrumented LB loop and resources")
+    if not lb_matches(static_record["lb_comparison"]):
+        raise ValueError(
+            "The instrumented LB does not match the uninstrumented LB loop and resources"
+        )
     review = json.loads((evidence / "instruction-review.json").read_text())
     if review["static_sha256"] != packet["static_sha256"]:
         raise ValueError("Instruction review used a different static record")
@@ -541,6 +555,8 @@ def main():
     if args.action == "static":
         result = static(args.binary.resolve(), args.cuobjdump, args.directory)
         write_json(args.directory / "static.json", result)
+        if not lb_matches(result["lb_comparison"]):
+            raise SystemExit("LB equivalence failed. See the archived static.json.")
     elif args.action == "coverage":
         write_json(
             args.directory / "coverage.json",

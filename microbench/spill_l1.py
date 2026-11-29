@@ -24,6 +24,10 @@ FORMAL_NS = long_launch.CAPTURE_MIN_NS
 LOADS = 128
 S_CLIFF_BYTES = 102.42 * 1024
 S_TOLERANCE_BYTES = 8 * 1024
+DEPENDENT_LIMITATION = (
+    "Sequential LD and GD addresses permit prefetching, which could hide a dependence effect. "
+    "Near-low dependent timing leaves both possibilities open."
+)
 
 
 def arm_order(context):
@@ -290,6 +294,8 @@ def direction_by_process(context_points, local, global_arm, warps):
 def local_global(arms, points, local, companion, warps, controls):
     left, right = arms[local, warps], arms[companion, warps]
     row = {"local": local, "global": companion, "reading": "unresolved"}
+    if local == "LD":
+        row["limitation"] = DEPENDENT_LIMITATION
     if controls and left == "near low":
         if right == "near low":
             row["reading"] = "shared coalesced traversal"
@@ -314,6 +320,7 @@ def joint_readings(arms, points, control, counters):
                 "footprint_kib": 16 * warps,
                 "controls_passed": controls,
                 "load_pattern": "supported" if controls and ld == "toward high" else "unresolved",
+                "load_pattern_limitation": DEPENDENT_LIMITATION,
                 "latency_hiding": "supported" if controls and lb_hits == "low" else "unresolved",
                 "pattern_and_residence": "supported"
                 if controls and lb_hits == "high" and ld_hits == "low"
@@ -361,7 +368,7 @@ def judge(record, counters=None):
             [
                 {
                     "ws_bytes": p["ws_bytes"],
-                    "latency_ns_samples": [x / p["steps"] for x in p["window_ns_samples"]],
+                    "latency_ns_samples": p["latency_ns_samples"],
                 }
                 for p in raw["s"]
             ]
@@ -387,7 +394,13 @@ def judge(record, counters=None):
         "s_control": control,
         "contexts": points,
         "footprints": [
-            {"arm": arm, "warps": warps, "footprint_kib": 16 * warps, "reading": reading}
+            {
+                "arm": arm,
+                "warps": warps,
+                "footprint_kib": 16 * warps,
+                "reading": reading,
+                **({"limitation": DEPENDENT_LIMITATION} if arm in ("LD", "GD") else {}),
+            }
             for (arm, warps), reading in arms.items()
         ],
         "counters": cache,

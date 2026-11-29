@@ -68,6 +68,13 @@ def validate_geometry(raw, pilot):
             32,
         ):
             raise ValueError("S launch shape or stride differs from the old probe")
+        latency = spill.point_values(p, "latency_ns_samples", raw["samples"])
+        windows = spill.point_values(p, "window_ns_samples", raw["samples"])
+        if any(
+            abs(estimate - window / p["steps"]) > 0.000050001
+            for estimate, window in zip(latency, windows, strict=True)
+        ):
+            raise ValueError("S latency differs from the reported window and length")
     for p in raw["reload"]:
         frame = p["frame_bytes_per_thread"]
         units = p["steps"]

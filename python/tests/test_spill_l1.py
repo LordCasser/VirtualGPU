@@ -17,6 +17,7 @@ def raw(s=2_500_000):
                 "steps": 10000,
                 "launch_ns_samples": [s] * 15,
                 "window_ns_samples": [s] * 15,
+                "latency_ns_samples": [s / 10000] * 15,
             }
             for ws in spill.WORKING_SETS
         ],
@@ -270,6 +271,7 @@ def test_formal_floor_placement_and_host_void():
     host = {"status": "passed"}
     assert capture.formal_rules(process, freeze, host)[0] == []
     process["s"][0]["window_ns_samples"][0] = 999_999
+    process["s"][0]["latency_ns_samples"][0] = 99.9999
     assert any("below 1.0 ms" in r for r in capture.formal_rules(process, freeze, host)[0])
     process["reload"][0]["sm_ids"][0][-1] = 0
     reasons, _ = capture.formal_rules(process, freeze, {"status": "failed"})
@@ -296,7 +298,7 @@ def test_pilot_freezes_maximum_length_across_contexts():
             {"steps": p["steps"], "launch_ns_samples": p["launch_ns_samples"]},
         ]
     for p in pilot["s"]:
-        for field in ("launch_ns_samples", "window_ns_samples"):
+        for field in ("launch_ns_samples", "window_ns_samples", "latency_ns_samples"):
             p[field] = p[field][:3]
         p["sizing_trials"] = [
             {field: p[field] for field in ("steps", "launch_ns_samples", "window_ns_samples")}
@@ -411,6 +413,7 @@ def test_judge_keeps_replacement_process_ids_and_separate_joint_controls():
     for point in process["s"]:
         duration = 100 if point["ws_bytes"] < 104 * 1024 else 300
         point["window_ns_samples"] = [duration] * 15
+        point["latency_ns_samples"] = [duration / point["steps"]] * 15
     for point in process["reload"]:
         frame = point["frame_bytes_per_thread"]
         high = point["arm"] in {"LD", "GB"}
@@ -431,6 +434,7 @@ def test_judge_keeps_replacement_process_ids_and_separate_joint_controls():
     row = result["joint"][0]
     assert row["footprint_kib"] == 128 and row["controls_passed"]
     assert row["load_pattern"] == row["latency_hiding"] == "supported"
+    assert "prefetching" in row["load_pattern_limitation"]
     assert row["address_spaces"][0]["contexts_in_direction_by_process"] == [
         {"process": i, "contexts_in_direction": 5} for i in (1, 3, 5)
     ]
@@ -506,7 +510,8 @@ def test_lb_loop_compares_encoding_and_relative_targets():
 
 def test_reduction_records_receipts_and_ignores_void_processes():
     record = {
-        "binary_sha256": "binary", "freeze_sha256": "freeze",
+        "binary_sha256": "binary",
+        "freeze_sha256": "freeze",
         "runs": [
             {"process": 1, "valid": False},
             {"process": 2, "valid": True, "raw": raw()},
@@ -514,7 +519,20 @@ def test_reduction_records_receipts_and_ignores_void_processes():
     }
     reduced = spill.reduce_capture(record)
     assert reduced["binary_sha256"] == "binary" and reduced["freeze_sha256"] == "freeze"
-    run, = reduced["processes"]
+    (run,) = reduced["processes"]
     assert run["process"] == 2
     assert len(run["reload"]) == 60 and len(run["s"]) == 24
     assert run["reload"][0]["median_context_launch_ns"] == run["s"][0]["median_window_ns"]
+
+
+def test_static_lb_proof_requires_all_three_exact_matches():
+    from microbench import spill_l1_checks as checks
+
+    proofs = [
+        {"frame_bytes_per_thread": frame, "resources_identical": True, "loop_identical": True}
+        for frame in spill.FRAMES
+    ]
+    assert checks.lb_matches(proofs)
+    assert not checks.lb_matches(proofs[:2])
+    proofs[0]["loop_identical"] = False
+    assert not checks.lb_matches(proofs)
