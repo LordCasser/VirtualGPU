@@ -86,3 +86,92 @@ def test_causal_attention_is_unvalidated_only_without_measured_pipes():
     unmeasured = _core.predict(attn, json.dumps(profile), draws=2)
     assert "unvalidated_feature" in unmeasured["flags"]
     assert set(r["bound_fraction"]) >= {"sfu", "shfl"}
+
+
+def _co_resident_sync_gemm():
+    ir = json.loads(IR)
+    ir["launch"]["grid"] = [4, 1, 1]
+    ir["resources"]["static_smem_bytes"] = 32 * 1024
+    loop = ir["body"]["pipeline_loop"]
+    loop.update(async_copy="none", num_stages=1, prefetch_distance=0, trip_counts=2)
+    for access in ir["access_map"].values():
+        access["entries"] = access["entries"][:4]
+    a = ir["access_map"]["acc_A"]["entries"]
+    for entry in a[1:]:
+        entry[2:] = a[0][2:]
+    b = ir["access_map"]["acc_B"]["entries"]
+    for cta, entry in enumerate(b):
+        entry[2] += 16384 * cta
+    profile = json.loads(PROFILE)
+    profile["specs"]["sm_count"] = 2
+    return ir, profile
+
+
+def test_sync_l1_reuse_python_option_conserves_cross_sm_dram_and_reduces_l2_reads():
+    ir, profile = _co_resident_sync_gemm()
+    spec, gpu = json.dumps(ir), json.dumps(profile)
+    default = _core.predict(spec, gpu, draws=2)
+    off = _core.predict(spec, gpu, draws=2, sync_l1_reuse=False)
+    on = _core.predict(spec, gpu, draws=2, sync_l1_reuse=True)
+    assert default == off
+    assert _core.predict_batch([spec], gpu, draws=2, sync_l1_reuse=True) == [on]
+    assert on["status"] == "ok"
+    assert on["ctas_per_sm"] >= 2
+
+    # On two SMs, two readers per SM need one A request at each of two
+    # steps. B is private. The cold cross-SM merge still fetches one A.
+    stage = 8192
+    assert off["load_bytes"] == 16 * stage
+    assert on["load_bytes"] == 12 * stage
+    assert on["dram_bytes"] == off["dram_bytes"] == 10 * stage + 4 * 32768
+    assert on["merged_bytes"] == 2 * stage
+
+
+@pytest.mark.parametrize("phase", ["prologue", "epilogue"])
+def test_sync_l1_reuse_does_not_change_loads_outside_the_main_loop(phase):
+    ir, profile = _co_resident_sync_gemm()
+    a = next(op for op in ir["body"]["pipeline_loop"]["ops"] if op["op_id"] == "load_A")
+    ir["body"][phase]["ops"].append(dict(a, op_id="outside_A"))
+    spec, gpu = json.dumps(ir), json.dumps(profile)
+    off = _core.predict(spec, gpu, draws=0)
+    on = _core.predict(spec, gpu, draws=0, sync_l1_reuse=True)
+    # All four outside loads still count, although they match main-loop A.
+    assert off["load_bytes"] == 20 * 8192
+    assert on["load_bytes"] == 16 * 8192
+
+
+@pytest.mark.parametrize("count", [0, 1])
+def test_barrier_profile_preserves_predictions_with_at_most_one_barrier(count):
+    ir, profile = _co_resident_sync_gemm()
+    loop = ir["body"]["pipeline_loop"]
+    loop["ops"] = [op for op in loop["ops"] if op["kind"] != "barrier"]
+    if count:
+        loop["ops"].append(
+            {
+                "kind": "barrier",
+                "op_id": "barrier_control",
+                "count": count,
+                "stage_offset": 0,
+                "warp_group_id": 0,
+            }
+        )
+    spec = json.dumps(ir)
+    base = _core.predict(spec, json.dumps(profile), draws=8, seed=17)
+    profile["measured"]["pipeline"]["barrier_step_ns"] = [
+        {"num_warps": 4, "overhead_ns": {"value": 7.8, "rel_uncertainty": 0.2}},
+        {"num_warps": 8, "overhead_ns": {"value": 10.92, "rel_uncertainty": 0.2}},
+    ]
+    assert _core.predict(spec, json.dumps(profile), draws=8, seed=17) == base
+
+
+def test_two_loop_barriers_charge_the_profile_term():
+    ir, profile = _co_resident_sync_gemm()
+    barrier = next(op for op in ir["body"]["pipeline_loop"]["ops"] if op["kind"] == "barrier")
+    barrier["count"] = 2
+    spec = json.dumps(ir)
+    base = _core.predict(spec, json.dumps(profile), draws=0)
+    profile["measured"]["pipeline"]["barrier_step_ns"] = [
+        {"num_warps": 4, "overhead_ns": {"value": 10000.0, "rel_uncertainty": 0.0}},
+    ]
+    charged = _core.predict(spec, json.dumps(profile), draws=0)
+    assert charged["time_ns"] > base["time_ns"]

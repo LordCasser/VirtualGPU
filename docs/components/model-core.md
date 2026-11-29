@@ -34,7 +34,7 @@ The core consumes `KernelIR` v0.1 as defined in [kernel-ir.md](kernel-ir.md). Ho
 - `launch.grid`, `launch.num_warps`, `resources.*`: occupancy (3.3).
 - `body.outer_loop.trip_counts`: tiles per program. One for ordinary kernels, more for persistent kernels (3.6). No separate code path.
 - `launch.warp_groups`: one `unified` group, or `producer` and `consumer` groups (3.6).
-- `body.prologue`, `body.pipeline_loop`, `body.epilogue`: the phase list per tile. From `pipeline_loop` the core uses the post-pipelining `num_stages`, `async_copy`, per-op `stage_offset`, and the barrier ops' `count` (barriers per step, charged only when the profile has `pipeline.barrier_step_ns`). It never reads the decorator's `num_stages`.
+- `body.prologue`, `body.pipeline_loop`, `body.epilogue`: the phase list per tile. From `pipeline_loop` the core uses the post-pipelining `num_stages`, `async_copy`, per-op `stage_offset`, and the barrier ops' `count`. When the profile has `pipeline.barrier_step_ns`, each barrier beyond the first adds the nearest warp-count cost, averaging the two costs at equal distance. The core never reads the decorator's `num_stages`.
 - `mma` ops: `op_class`, `inst_mnk`, dtypes, and `count` select the throughput entry in the profile.
 - `gmem_load` / `gmem_store` ops: bytes per iteration, split into L2 and DRAM bytes by the L2 model.
 - `alu` / `sfu` ops: issue work.
@@ -82,7 +82,7 @@ Other points:
 - One `L2Model` instance per simulation run, built from the perturbed profile of that draw. No shared state, so draws can run in parallel.
 - `initial_state` comes from the validation case (cold or warm), and is echoed in the output.
 - The L2 model's discrete options, `eviction_mode` (`soft_lru` or `strict_lru`) and `cross_wave_reuse` (`true` or `false`), are sampled as extra dimensions in section 4.
-- `sync_l1_reuse` (off by default, `predict(..., sync_l1_reuse=True)`) turns on the registered R1 form ([registration](../results/analysis/v0.3-l1-reuse-model-registration.md)). For loads with no async copy and a default or `evict_first` policy, the CTAs on one SM that hold the same chunk count as one reader: (s - 1) / s of the bytes leave L2, DRAM and the port, and the SM's readers count once for miss merging. It applies only where the step's bytes fit L1 at the carveout, read as an L1 miss rate under 0.5 on the carveout curve the spill model uses. The core passes the carveout with `set_carveout` after occupancy.
+- `sync_l1_reuse` (off by default, `predict(..., sync_l1_reuse=True)`) turns on the [amended R1 form](../results/analysis/v0.3-l1-reuse-model-amendment.md). At each main-loop step, the distinct sectors of a CTA's synchronous, L1-allocating loads must fit the L1 capacity at the occupancy carveout. For a matching load, each SM's eligible readers contribute one L2 request and each ineligible reader contributes its own. The shared port, bandwidth and in-flight model use apportioned traffic. Each member's latency still uses its full request.
 - `near_cliff = true` on any call sets the `near_l2_cliff` diagnostic on the variant. The draws already move `l2_effective_capacity_bytes`, so a ranking that depends on the cliff should flip on its own. The flag is for diagnosis, not a second verdict rule.
 
 ### 2.4 Output (consumed by validation)
@@ -180,6 +180,7 @@ A constant from the profile, plus per-CTA launch latency at dispatch. Matters on
 When variants are bound by different resources, profile errors do not cancel. The core therefore treats the profile as uncertain and makes every comparison paired.
 
 - Draw 0 is the unperturbed profile. Draws 1 to `N` (default `N = 32`, Latin hypercube, fixed seed) sample each measured field uniformly within `+/- rel_uncertainty` of its value. `rel_uncertainty` already includes the 10% floor from [profiles.md](profiles.md). Grouping and curve rules are in 2.2. Specification fields are fixed. Derived quantities are recomputed from the drawn values so that they stay consistent.
+- The optional `pipeline.barrier_step_ns` curve has its own shared multiplier after all existing measured and discrete dimensions. Its `perturb_group` metadata does not link it to other fields, so adding the curve preserves their samples.
 - Discrete dimensions are sampled alongside: the dispatch policy when the profile lists `candidate_policies` (3.2), and the L2 model's `eviction_mode` and `cross_wave_reuse` (2.3).
 - The same draws are used for every variant (common random numbers). An error shared by all variants moves them together, so only errors that affect the variants differently change their order. This is what makes the comparison paired.
 - Verdict for a pair (A, B): "A faster" if A is at least 5% faster in every draw including draw 0; "B faster" likewise; otherwise "indistinguishable". The 5% band is fixed, not tuned (see the verdict rule in [design.md](../design.md#decisions)). A softer rule can only be introduced if it is calibrated on calibration data, never on holdout data.

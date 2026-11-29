@@ -15,6 +15,7 @@
 use crate::kernel::{Access, Kernel, Spill, SpillScope, Work};
 use crate::occupancy::{occupancy, Occupancy, OccupancyError};
 use crate::profile::{interpolate, MlpPoint, Profile, SpillReloadPoint, WarpRate};
+use std::ops::Range;
 
 /// Where the bytes of an access are served from.
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
@@ -43,6 +44,13 @@ impl std::ops::Add for Traffic {
             dram: self.dram + o.dram,
         }
     }
+}
+
+/// Per-member wait and post-reuse shared traffic for a main-loop load.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct LoadTraffic {
+    pub traffic: Traffic,
+    pub request: Traffic,
 }
 
 /// Spill traffic of all resident threads of one SM per execution of the spill
@@ -74,6 +82,31 @@ pub trait L2 {
         is_write: bool,
         t_ns: f64,
     ) -> Traffic;
+
+    fn main_load(
+        &mut self,
+        sm: u32,
+        program: u32,
+        tile: u32,
+        access: &Access,
+        steps: Range<u32>,
+        t_ns: f64,
+    ) -> LoadTraffic {
+        let traffic = self.split(
+            sm,
+            program,
+            tile,
+            access,
+            steps.start,
+            steps.end,
+            false,
+            t_ns,
+        );
+        LoadTraffic {
+            traffic,
+            request: traffic,
+        }
+    }
 
     /// Spill traffic of all resident threads of one SM per execution of the
     /// spill scope, at the SM's shared memory carveout.
@@ -314,13 +347,22 @@ impl Machine {
     /// ride on fills already under way.
     /// The MLP curves are indexed by bytes in flight over the whole GPU and
     /// do not see one SM receiving them all.
-    fn port_floor(&self, lat: Latency, d: &Demand, resident: u32) -> Latency {
+    fn port_floor(
+        &self,
+        lat: Latency,
+        d: &Demand,
+        resident: u32,
+        shared_reuse_bytes: Option<f64>,
+    ) -> Latency {
         if d.round_trips == 0.0 {
             return lat;
         }
         let port = interpolate(&self.l2_bw, 1.0);
-        let own = d.load_bytes / d.round_trips / port;
-        let shared = own * f64::from(resident);
+        let own = d.request_load_bytes / d.round_trips / port;
+        let shared = shared_reuse_bytes.map_or_else(
+            || d.load_bytes / d.round_trips / port * f64::from(resident),
+            |bytes| bytes / port,
+        );
         // Fetched share of the bytes that wait DRAM latency: merged bytes ride on fills.
         let waiting = 1.0 - d.resident_fraction;
         let fetched = if waiting > 0.0 {
@@ -350,11 +392,16 @@ impl Machine {
     /// `fixed_sync` holds one barrier, each further one costs the measured
     /// extra barrier at the nearest warp count.
     fn step_sync_ns(&self, warps: u32, buffers: u32, barriers: f64) -> f64 {
-        let extra = self
+        let nearest = self
             .barrier_step
             .iter()
-            .min_by_key(|&&(w, _)| w.abs_diff(warps))
-            .map_or(0.0, |&(_, ns)| ns);
+            .min_by_key(|&&(w, _)| w.abs_diff(warps));
+        let extra = nearest.map_or(0.0, |&(w, ns)| {
+            self.barrier_step
+                .iter()
+                .find(|&&(other, _)| other != w && other.abs_diff(warps) == w.abs_diff(warps))
+                .map_or(ns, |&(_, other_ns)| ns.midpoint(other_ns))
+        });
         self.sync_ns(warps, buffers) + (barriers - 1.0).max(0.0) * extra
     }
 
@@ -566,8 +613,10 @@ struct Demand {
     dram_bytes: f64,
     /// Latency that does not depend on memory load (CTA launch).
     fixed_latency_ns: f64,
-    /// Load bytes of the phase.
+    /// Load traffic credited to shared resources.
     load_bytes: f64,
+    /// Full per-member load request, before apportioning shared traffic.
+    request_load_bytes: f64,
     /// Memory round trips not hidden by the pipeline.
     round_trips: f64,
     /// Fraction of the phase's compute, at the rate the CTA would get alone
@@ -588,6 +637,9 @@ struct Demand {
     /// Fraction of loaded bytes fetched from DRAM: only these occupy DRAM
     /// in flight, merged requests ride on their fills.
     dram_fraction: f64,
+    /// Fractions of physical load traffic used by the in-flight model.
+    flight_resident_fraction: f64,
+    flight_dram_fraction: f64,
     /// True when Cube (MMA) and Vector (non-MMA) units execute concurrently via a
     /// multi-buffered inter-core workspace ring on `cube_vector_split` hardware.
     cv_overlap: bool,
@@ -696,6 +748,20 @@ impl<'a, L: L2> Sim<'a, L> {
         sum
     }
 
+    fn main_loads(&mut self, sm: u32, program: u32, tile: u32, steps: Range<u32>) -> LoadTraffic {
+        let mut loads = LoadTraffic::default();
+        if !steps.is_empty() {
+            for access in &self.k.tile.per_iteration.loads {
+                let flow = self
+                    .l2
+                    .main_load(sm, program, tile, access, steps.clone(), self.t);
+                loads.traffic = loads.traffic + flow.traffic;
+                loads.request = loads.request + flow.request;
+            }
+        }
+        loads
+    }
+
     /// Phase demands under the KernelIR convention: the pipeline's first
     /// `prefetch_distance` loads are issued in the prologue (prefill), the
     /// steady state loads the rest, and the last `prefetch_distance`
@@ -713,7 +779,7 @@ impl<'a, L: L2> Sim<'a, L> {
         let tl = &k.tile;
         let n = k.iterations(program, tile);
         let d = tl.prefetch_distance.min(n);
-        let (compute, steps, loads, stores, round_trips) = match phase {
+        let (compute, steps, loads, requests, stores, round_trips) = match phase {
             Phase::Launch => {
                 return Demand {
                     fixed_latency_ns: self.m.cta_launch_ns,
@@ -724,10 +790,11 @@ impl<'a, L: L2> Sim<'a, L> {
                 let own = self.traffic(&tl.prologue.loads, 0, 1, false, sm, program, tile);
                 let prefill = self.traffic(&tl.per_iteration.loads, 0, d, false, sm, program, tile);
                 let st = self.traffic(&tl.prologue.stores, 0, 1, true, sm, program, tile);
-                (&tl.prologue, 1, own + prefill, st, 1.0)
+                let ld = own + prefill;
+                (&tl.prologue, 1, ld, ld, st, 1.0)
             }
             Phase::Main => {
-                let ld = self.traffic(&tl.per_iteration.loads, d, n, false, sm, program, tile);
+                let ld = self.main_loads(sm, program, tile, d..n);
                 let st = self.traffic(&tl.per_iteration.stores, 0, n, true, sm, program, tile);
                 // A closed loop of d + 1 stage buffers: on unified SMs (NVIDIA/AMD),
                 // d + 1 stages share each memory round trip plus compute. On Ascend
@@ -740,18 +807,19 @@ impl<'a, L: L2> Sim<'a, L> {
                 } else {
                     f64::from(n - d) / f64::from(d + 1)
                 };
-                (&tl.per_iteration, n, ld, st, trips)
+                (&tl.per_iteration, n, ld.traffic, ld.request, st, trips)
             }
             Phase::Epilogue => {
                 let ld = self.traffic(&tl.epilogue.loads, 0, 1, false, sm, program, tile);
                 let st = self.traffic(&tl.epilogue.stores, 0, 1, true, sm, program, tile);
-                (&tl.epilogue, 1, ld, st, 1.0)
+                (&tl.epilogue, 1, ld, ld, st, 1.0)
             }
         };
         let (hits, misses) = (loads.resident + loads.merged, loads.dram);
         let stores = stores.total();
         self.merged_bytes += loads.merged;
         let load_bytes = hits + misses;
+        let request_load_bytes = requests.total();
         self.load_bytes += load_bytes;
         self.l2_hit_bytes += hits;
         self.dram_bytes += misses + stores;
@@ -832,7 +900,12 @@ impl<'a, L: L2> Sim<'a, L> {
             dram_bytes: total_dram_bytes,
             fixed_latency_ns: 0.0,
             load_bytes,
-            round_trips: if load_bytes > 0.0 { round_trips } else { 0.0 },
+            request_load_bytes,
+            round_trips: if request_load_bytes > 0.0 {
+                round_trips
+            } else {
+                0.0
+            },
             stages: if phase == Phase::Main { steps } else { 0.0 },
             tokens: d + 1,
             reload_ns: spill.reload_ns * spill_executions,
@@ -855,17 +928,27 @@ impl<'a, L: L2> Sim<'a, L> {
                     base_sync
                 }
             },
-            exposed_compute: if load_bytes > 0.0 {
+            exposed_compute: if request_load_bytes > 0.0 {
                 round_trips / steps
             } else {
                 0.0
             },
-            resident_fraction: if load_bytes > 0.0 {
+            resident_fraction: if request_load_bytes > 0.0 {
+                requests.resident / request_load_bytes
+            } else {
+                0.0
+            },
+            dram_fraction: if request_load_bytes > 0.0 {
+                requests.dram / request_load_bytes
+            } else {
+                0.0
+            },
+            flight_resident_fraction: if load_bytes > 0.0 {
                 loads.resident / load_bytes
             } else {
                 0.0
             },
-            dram_fraction: if load_bytes > 0.0 {
+            flight_dram_fraction: if load_bytes > 0.0 {
                 misses / load_bytes
             } else {
                 0.0
@@ -1103,6 +1186,7 @@ struct Scratch {
     smem_users: Vec<u32>,
     local_users: Vec<u32>,
     resident: Vec<u32>,
+    shared_port: Vec<(f64, bool)>,
     t_compute: Vec<f64>,
     caps: Vec<f64>,
     l2_share: Vec<f64>,
@@ -1130,6 +1214,13 @@ fn rates(ctas: &[Cta], m: &Machine, per_cta: &[PerCta], lat: Latency, s: &mut Sc
     s.local_users.resize(n_sm, 0);
     s.resident.clear();
     s.resident.resize(n_sm, 0);
+    s.shared_port.clear();
+    let has_reuse = ctas
+        .iter()
+        .any(|c| c.demand.load_bytes < c.demand.request_load_bytes);
+    if has_reuse {
+        s.shared_port.resize(n_sm, (0.0, false));
+    }
     for c in ctas {
         let i = c.sm as usize;
         s.resident[i] += 1;
@@ -1139,6 +1230,11 @@ fn rates(ctas: &[Cta], m: &Machine, per_cta: &[PerCta], lat: Latency, s: &mut Sc
         s.shfl_users[i] += u32::from(c.demand.shfl_insts > 0.0);
         s.smem_users[i] += u32::from(c.demand.smem_bytes > 0.0);
         s.local_users[i] += u32::from(c.demand.local_bytes > 0.0);
+        if has_reuse && c.demand.round_trips > 0.0 {
+            let (bytes, reused) = &mut s.shared_port[i];
+            *bytes += c.demand.load_bytes / c.demand.round_trips;
+            *reused |= c.demand.load_bytes < c.demand.request_load_bytes;
+        }
     }
     let active_sms = s.resident.iter().filter(|&&r| r > 0).count() as f64;
 
@@ -1210,8 +1306,12 @@ fn rates(ctas: &[Cta], m: &Machine, per_cta: &[PerCta], lat: Latency, s: &mut Sc
         } else {
             alone[0] + t_other
         };
+        let shared_reuse_bytes = s
+            .shared_port
+            .get(i)
+            .and_then(|&(bytes, reused)| reused.then_some(bytes));
         let (launch, l2_latency, dram_latency) =
-            d.latency_parts(m.port_floor(lat, d, s.resident[i]));
+            d.latency_parts(m.port_floor(lat, d, s.resident[i], shared_reuse_bytes));
         // Steady state with compute and loads: on unified SMs, the stage buffers
         // of all CTAs on the SM queue for the SM's pipes and wait an infinite-server
         // memory round trip between stages. On Ascend cube_vector_split AI Cores,
@@ -1229,7 +1329,7 @@ fn rates(ctas: &[Cta], m: &Machine, per_cta: &[PerCta], lat: Latency, s: &mut Sc
                 d.stages * f64::from(users) / x
             });
         let (exposed, exposed_kind) = if m.cube_vector_split {
-            if d.load_bytes > 0.0 && d.tokens <= 1 {
+            if d.request_load_bytes > 0.0 && d.tokens <= 1 {
                 (alone[2], 2)
             } else {
                 (0.0, kind)
@@ -1444,8 +1544,8 @@ pub fn simulate<L: L2>(
                         .fold((0.0, 0.0), |(d, l), (c, &r)| {
                             let x = r * c.demand.load_bytes;
                             (
-                                d + x * c.demand.dram_fraction,
-                                l + x * c.demand.resident_fraction,
+                                d + x * c.demand.flight_dram_fraction,
+                                l + x * c.demand.flight_resident_fraction,
                             )
                         });
                 let implied = m.mlp_latency(mode, dram_bw * mid, l2_bw * l2_lat);
@@ -1608,6 +1708,10 @@ mod tests {
         assert_eq!(m.step_sync_ns(4, 2, 1.0), base);
         assert_eq!(m.step_sync_ns(4, 2, 3.0), base + 2.0 * 7.8);
         assert_eq!(m.step_sync_ns(8, 2, 2.0), m.sync_ns(8, 2) + 10.9);
+        let equal_distance = m.sync_ns(6, 2) + 7.8_f64.midpoint(10.9);
+        assert_eq!(m.step_sync_ns(6, 2, 2.0), equal_distance);
+        m.barrier_step.reverse();
+        assert_eq!(m.step_sync_ns(6, 2, 2.0), equal_distance);
     }
 
     #[test]
@@ -1620,17 +1724,129 @@ mod tests {
         let idle = Latency { dram: 0.0, l2: 0.0 };
         let demand = |dram_fraction| Demand {
             load_bytes: 16384.0,
+            request_load_bytes: 16384.0,
             round_trips: 1.0,
             resident_fraction: 0.0,
             dram_fraction,
             ..Demand::default()
         };
         let own = 16384.0 / interpolate(&m.l2_bw, 1.0);
-        let fetched = m.port_floor(idle, &demand(1.0), 1);
+        let fetched = m.port_floor(idle, &demand(1.0), 1, None);
         assert_eq!(fetched.dram, m.dram_latency_ns + own);
-        let merged = m.port_floor(idle, &demand(0.25), 1);
+        let merged = m.port_floor(idle, &demand(0.25), 1, None);
         assert_eq!(merged.dram, m.dram_latency_ns + own * 0.25);
         assert_eq!(merged.l2, fetched.l2);
+    }
+
+    #[test]
+    fn r1_port_floor_preserves_the_full_wait_of_a_member() {
+        let ir = KernelIR::from_json_str(include_str!("../../../schemas/examples/gemm_sm89.json"))
+            .unwrap();
+        let p = Profile::from_json(include_str!("../../../profiles/rtx4070.json")).unwrap();
+        let k = kernel_from_ir(&ir).unwrap();
+        let m = Machine::nominal(&p, &k.mma_key).unwrap();
+        let idle = Latency { dram: 0.0, l2: 0.0 };
+        let alone = Demand {
+            load_bytes: 16384.0,
+            request_load_bytes: 16384.0,
+            dram_fraction: 1.0,
+            round_trips: 1.0,
+            ..Demand::default()
+        };
+        let reference = m.port_floor(idle, &alone, 1, None);
+        // Four equal members share one request. Neither latency floor
+        // can use a member's quarter share as its individual request.
+        let member = Demand {
+            load_bytes: 4096.0,
+            ..alone
+        };
+        let shared = m.port_floor(idle, &member, 4, Some(16384.0));
+        assert_eq!(shared.l2.to_bits(), reference.l2.to_bits());
+        assert_eq!(shared.dram.to_bits(), reference.dram.to_bits());
+        // An asymmetric resident mix is charged its aggregate port traffic.
+        let busy = m.port_floor(idle, &member, 4, Some(1_000_000.0));
+        let aggregate = 1_000_000.0 / interpolate(&m.l2_bw, 1.0);
+        assert_eq!(busy.l2.to_bits(), aggregate.to_bits());
+        assert_eq!(busy.dram.to_bits(), aggregate.to_bits());
+    }
+
+    #[test]
+    fn r1_a_only_reuse_uses_different_wait_and_in_flight_fractions() {
+        struct OnlyAShared;
+        impl L2 for OnlyAShared {
+            fn split(
+                &mut self,
+                _: u32,
+                _: u32,
+                _: u32,
+                _: &Access,
+                _: u32,
+                _: u32,
+                _: bool,
+                _: f64,
+            ) -> Traffic {
+                Traffic::default()
+            }
+
+            fn main_load(
+                &mut self,
+                _: u32,
+                _: u32,
+                _: u32,
+                access: &Access,
+                _: Range<u32>,
+                _: f64,
+            ) -> LoadTraffic {
+                if access.op_id == "load_A" {
+                    LoadTraffic {
+                        traffic: Traffic {
+                            resident: 4096.0,
+                            ..Traffic::default()
+                        },
+                        request: Traffic {
+                            resident: 8192.0,
+                            ..Traffic::default()
+                        },
+                    }
+                } else {
+                    let traffic = Traffic {
+                        dram: 8192.0,
+                        ..Traffic::default()
+                    };
+                    LoadTraffic {
+                        traffic,
+                        request: traffic,
+                    }
+                }
+            }
+        }
+
+        let ir = KernelIR::from_json_str(include_str!("../../../schemas/examples/gemm_sm89.json"))
+            .unwrap();
+        let p = Profile::from_json(include_str!("../../../profiles/rtx4070.json")).unwrap();
+        let k = kernel_from_ir(&ir).unwrap();
+        let m = Machine::nominal(&p, &k.mma_key).unwrap();
+        let mut sim = Sim {
+            k: &k,
+            m: &m,
+            l2: &mut OnlyAShared,
+            t: 0.0,
+            load_bytes: 0.0,
+            l2_hit_bytes: 0.0,
+            merged_bytes: 0.0,
+            dram_bytes: 0.0,
+            spill_charges: Vec::new(),
+            spill_residents: Vec::new(),
+        };
+        let d = sim.demand(Phase::Main, 0, 0, 0);
+        // A and B are equally large in the member's wait. Only A gets
+        // smaller in the shared traffic and therefore the MLP inputs.
+        assert_eq!(d.request_load_bytes, 16384.0);
+        assert_eq!(d.load_bytes, 12288.0);
+        assert_eq!(d.resident_fraction, 0.5);
+        assert_eq!(d.dram_fraction, 0.5);
+        assert_eq!(d.flight_resident_fraction, 1.0 / 3.0);
+        assert_eq!(d.flight_dram_fraction, 2.0 / 3.0);
     }
 
     #[test]
