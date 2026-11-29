@@ -143,6 +143,16 @@ DESIGN_FIELDS = {
     "l2-rescan": {"points": ("working_set_bytes",)},
     # Diagnostic (docs/results/analysis/v0.3-barrier-sync-plan.md); not in a profile.
     "barrier-step": {"points": ("barriers_per_step", "work_per_step", "num_warps", "grid")},
+    # The per-barrier sync charge's test points (v0.3-barrier-sync-form-registration.md).
+    "barrier-pipeline": {
+        "barrier_pipeline": (
+            "barriers_per_step",
+            "num_warps",
+            "stage_bytes",
+            "mma_chain_len",
+            "ctas_per_sm",
+        )
+    },
     # Diagnostic (docs/results/analysis/v0.3-sync-load-gemm-plan.md); not in a profile.
     "sync-load-reuse": {"points": ("level", "ctas_per_sm", "sharing", "load")},
     # Diagnostic (docs/results/analysis/v0.3-local-pipe-bw-plan.md); not in a profile.

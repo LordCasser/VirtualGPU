@@ -73,8 +73,9 @@ MODES = (
     "l2-rescan",
 )
 # Modes that run only when named, outside the profile suite: the H5 GB10 redo
-# (docs/results/analysis/v0.3-gb10-h5-redo-registration.md).
-OPT_IN_MODES = ("h5-dram", "h5-staging")
+# (docs/results/analysis/v0.3-gb10-h5-redo-registration.md) and the per-barrier sync test
+# (docs/results/analysis/v0.3-barrier-sync-form-registration.md).
+OPT_IN_MODES = ("h5-dram", "h5-staging", "barrier-pipeline")
 ROUNDS = 5
 EXTRA_ROUNDS = 2
 SAMPLES = 15

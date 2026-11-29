@@ -45,7 +45,7 @@ def stage_row(fit=1):
 
 
 def test_h5_modes_run_only_when_named_and_size_dram_points_to_three_ms():
-    assert set(long_capture.OPT_IN_MODES) == {"h5-dram", "h5-staging"}
+    assert {"h5-dram", "h5-staging"} <= set(long_capture.OPT_IN_MODES)
     assert not set(long_capture.OPT_IN_MODES) & set(long_capture.MODES)
     dram_point = gmem_row()
     assert long_launch.pilot_target("h5-dram", dram_point) == 3_000_000
