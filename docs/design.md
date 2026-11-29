@@ -359,7 +359,7 @@ The registered RTX 4070 F3 recheck failed on the one-campaign carry-over profile
 
 ### 9.8 RTX 4070 non-MMA issue field
 
-The registered same-device check rejected the measured issue field. At 16 warps per SM, the Reading B signed miss was -0.000199% for FFMA and +11.700454% for the FFMA/LOP3 mix, against a two-sided 10% limit. The field stays provisional. The RTX 4070 carry-over profile is ineligible for the v0.3 freeze. [RTX 4070 results](results/analysis/v0.3-rtx4070-check-results.md#same-device-non-mma-check)
+The registered same-device check rejected the measured issue field. At 16 warps per SM, the Reading B signed miss was -0.000199% for FFMA and +11.700454% for the FFMA/LOP3 mix, against a two-sided 10% limit. The field stays provisional. The core keeps one non-MMA rate for every instruction mix in v0.3, so kernels with a mix of non-MMA instructions are predicted too fast on the RTX 4070; GB10's mix read +8.96% and its check was not decided. The mix-dependent rate study stopped at its static check and moves to 0.4.0. By owner decision the non-MMA pass is no longer a v0.3 freeze requirement; the freeze conditions registered before any holdout prediction decide which RTX 4070 profile is used. [RTX 4070 results](results/analysis/v0.3-rtx4070-check-results.md#same-device-non-mma-check)
 
 ## 10. Related work
 
