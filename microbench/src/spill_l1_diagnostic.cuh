@@ -174,6 +174,12 @@ static void run_reload(
               context, arm_name(arm), warps, Words * 4, threads, residency,
               resources.numRegs, resources.localSizeBytes, resources.sharedSizeBytes,
               resources.maxThreadsPerBlock);
+  if constexpr (Local && !Serial) {
+    int original_residency = 0;
+    CUDA_CHECK(cudaOccupancyMaxActiveBlocksPerMultiprocessor(
+        &original_residency, spill_reload_latency_kernel<Words, false>, threads, 0));
+    std::printf(",\"original_lb_active_ctas_per_sm\":%d", original_residency);
+  }
   std::vector<std::vector<uint32_t>> placements;
   const auto timed = schedule.time_point(
       256 / steps_per_unit, 1, (1 << 24) / steps_per_unit, warmup, samples, start, stop,

@@ -97,6 +97,8 @@ def validate_placement(raw):
             raise VoidProcess("Reload launch did not observe one CTA on each of 48 SMs")
         if p["active_ctas_per_sm"] < 1:
             raise VoidProcess("Reload kernel cannot reside on the device")
+        if p["arm"] == "LB" and p["active_ctas_per_sm"] != p["original_lb_active_ctas_per_sm"]:
+            raise VoidProcess("Instrumented LB differs from the original CTA residency")
         maps = {tuple(sorted(ids)) for ids in sm_ids}
         if len(maps) != 1:
             raise VoidProcess("Reload launch placement changed between timed samples")

@@ -4,10 +4,12 @@ from __future__ import annotations
 
 import argparse
 import ast
+import difflib
 import hashlib
 import json
 import re
 import subprocess
+from itertools import zip_longest
 from pathlib import Path
 
 from microbench import barrier_step, spill_l1
@@ -18,7 +20,12 @@ TIMED_FUNCTION = re.compile(
     r"spill_l1_(?P<space>local|global)_kernel(?:<(?P<words>32|128|1024),\s*(?P<serial>true|false)>|"
     r"IL(?:i|j)(?P<mangled_words>32|128|1024)ELb(?P<mangled_serial>[01])EE)"
 )
-ARTIFACTS = ("ptx.txt", "sass.txt", "resources.txt", "tool-version.txt")
+LB_ORIGINAL = re.compile(
+    r"spill_reload_latency_kernel(?:<(?P<plain>32|128|1024),\s*false>|"
+    r"IL(?:i|j)(?P<mangled>32|128|1024)ELb0EE)"
+)
+SASS_WORD = re.compile(r"/\*\s*(0x[0-9a-f]{16})\s*\*/")
+ARTIFACTS = ("ptx.txt", "sass.txt", "resources.txt", "tool-version.txt", "lb-source.diff")
 
 
 def sha(path):
@@ -29,25 +36,31 @@ def old_source(path):
     return subprocess.check_output(["git", "show", f"{LEGACY}:{path}"], cwd=ROOT, text=True)
 
 
+def lb_source_pair():
+    old = old_source("microbench/src/m2_kernels.cuh")
+    start = old.index(
+        "template <int FRAME_U32, bool SERIAL_CHAIN>\n__global__ void spill_reload_latency_kernel"
+    )
+    end = old.index("\ntemplate <bool SERIAL_CHAIN>", start)
+    current = (ROOT / "microbench/src/spill_l1_local.cuh").read_text()
+    return old[start:end], current[current.index("template <int FRAME_U32"):]
+
+
 def legacy_checks():
     old = old_source("microbench/src/carveout_probe.cuh")
     chase = old[old.index("template <int Tag>") : old.index("\nstruct ProbeShape")]
     current = (ROOT / "microbench/src/spill_l1_chase.cuh").read_text()
     if current[current.index("template <int Tag>") :] != chase:
         raise ValueError("S kernel differs byte for byte from the registered probe")
-    old = old_source("microbench/src/m2_kernels.cuh")
-    start = old.index(
-        "template <int FRAME_U32, bool SERIAL_CHAIN>\n__global__ void spill_reload_latency_kernel"
-    )
-    end = old.index("\ntemplate <bool SERIAL_CHAIN>", start)
-    original = old[start:end]
-    current = (ROOT / "microbench/src/spill_l1_local.cuh").read_text()
-    current = current[current.index("template <int FRAME_U32") :]
+    original, current = lb_source_pair()
     canonical = current.replace("spill_l1_local_kernel", "spill_reload_latency_kernel", 1)
     canonical = canonical.replace("int steps, uint32_t* sm_ids)", "int steps)", 1)
     marker = "  if (tid == 0) sm_ids[blockIdx.x] = read_smid();\n"
     if canonical.count(marker) != 1 or canonical.replace(marker, "", 1) != original:
         raise ValueError("The local timing kernel differs beyond its diagnostic SM receipt")
+    current_reference = (ROOT / "microbench/src/m2_kernels.cuh").read_text()
+    if original not in current_reference:
+        raise ValueError("The uninstrumented comparison kernel differs from dee7568")
     old = old_source("microbench/carveout_probe_eval.py")
     new = (ROOT / "microbench/spill_l1_cliff.py").read_text()
 
@@ -107,6 +120,121 @@ def resources(text):
         if row["REG"] <= 0:
             raise ValueError(f"{arm}/{frame}: invalid register count")
     return rows
+
+
+def lb_frame(name, original=False):
+    if original:
+        if match := LB_ORIGINAL.search(name):
+            return 4 * int(match["plain"] or match["mangled"])
+    elif (key := function_key(name)) is not None and key[0] == "LB":
+        return key[1]
+    return None
+
+
+def lb_reference_resources(text):
+    rows = {}
+    frame = None
+    for line in text.splitlines():
+        if match := re.fullmatch(r"\s*Function (.+):\s*", line):
+            frame = lb_frame(match[1], original=True)
+        if frame and (entry := dict(re.findall(r"\b(REG|STACK|LOCAL|SHARED):(\d+)", line))):
+            if frame in rows or set(entry) != {"REG", "STACK", "LOCAL", "SHARED"}:
+                raise ValueError(f"Invalid or duplicate uninstrumented LB resources for {frame}")
+            rows[frame] = {key: int(value) for key, value in entry.items()}
+    if rows.keys() != set(spill_l1.FRAMES):
+        raise ValueError("Expected all three uninstrumented LB resource entries")
+    return rows
+
+
+def encoded_lb_functions(sass):
+    """Read both 64-bit words, including each instruction's control encoding."""
+    functions = {}
+    key = None
+    for line in sass.splitlines():
+        if match := re.match(r"\s*Function : (\S+)", line):
+            original = lb_frame(match[1], original=True)
+            recorded = lb_frame(match[1])
+            key = None
+            if original:
+                key = ("original", original)
+            elif recorded:
+                key = ("instrumented", recorded)
+            if key in functions:
+                raise ValueError(f"Duplicate LB SASS function {key}")
+            if key is not None:
+                functions[key] = []
+            continue
+        if key is None or not (word := SASS_WORD.search(line)):
+            continue
+        if match := re.match(r"\s*/\*([0-9a-f]+)\*/\s*(.*?);", line):
+            functions[key].append([int(match[1], 16), match[2].strip(), word[1]])
+        else:
+            functions[key][-1].append(word[1])
+    if set(functions) != set(
+        (kind, frame) for kind in ("original", "instrumented") for frame in spill_l1.FRAMES
+    ):
+        raise ValueError("Expected six exact LB SASS instances")
+    return functions
+
+
+def normalized_lb_loop(rows):
+    """Select the innermost single interval containing all LB reload instructions."""
+    decoded = []
+    for address, instruction, *_ in rows:
+        predicate, body = instruction.split(maxsplit=1) if instruction.startswith("@") else (
+            "", instruction
+        )
+        opcode, *operands = body.split(maxsplit=1)
+        args = operands[0] if operands else ""
+        decoded.append((address, opcode, args, predicate))
+    loads = [addr for addr, op, _, _ in decoded if scalar_load(op, True)]
+    intervals = [
+        (lo, hi) for lo, hi in backwards_edges(decoded) if lo <= min(loads) and max(loads) <= hi
+    ] if loads else []
+    if not intervals:
+        raise ValueError("No LB outer loop contains the complete load body")
+    lo, hi = min(intervals, key=lambda interval: interval[1] - interval[0])
+    body = []
+    for (addr, op, args, pred), encoded in zip(decoded, rows, strict=True):
+        if not lo <= addr <= hi:
+            continue
+        if len(encoded) != 4:
+            raise ValueError("Missing LB instruction or control word")
+        if op.startswith(("BRA", "BSSY", "CALL", "JMP")):
+            args = re.sub(r"0x([0-9a-f]+)\b", lambda m: str(int(m[1], 16) - lo), args)
+        body.append((addr - lo, pred, op, args, *encoded[2:]))
+    return body
+
+
+def compare_lb(sass, usage):
+    functions = encoded_lb_functions(sass)
+    registered = lb_reference_resources(usage)
+    instrumented = resources(usage)
+    results = []
+    for frame in spill_l1.FRAMES:
+        old = normalized_lb_loop(functions["original", frame])
+        new = normalized_lb_loop(functions["instrumented", frame])
+        index, expected, actual = next(
+            (
+                (i, before, after)
+                for i, (before, after) in enumerate(zip_longest(old, new))
+                if before != after
+            ),
+            (None, None, None),
+        )
+        results.append({
+            "frame_bytes_per_thread": frame,
+            "original_resources": registered[frame],
+            "instrumented_resources": instrumented["LB", frame],
+            "resources_identical": registered[frame] == instrumented["LB", frame],
+            "original_loop_instructions": len(old),
+            "instrumented_loop_instructions": len(new),
+            "loop_identical": index is None,
+            "first_difference": index,
+            "original_instruction": expected,
+            "instrumented_instruction": actual,
+        })
+    return results
 
 
 def backwards_edges(instructions):
@@ -210,16 +338,23 @@ def static(binary, tool, output):
     for name, command in args.items():
         with (output / name).open("xb") as stream:
             subprocess.run([tool, *command], stdout=stream, check=True)
-    static_rows = extract_rows(
-        *((output / name).read_text() for name in ("sass.txt", "ptx.txt", "resources.txt"))
-    )
+    sass, ptx, usage = ((output / name).read_text() for name in ("sass.txt", "ptx.txt", "resources.txt"))
+    static_rows = extract_rows(sass, ptx, usage)
     legacy = legacy_checks()
+    old, new = lb_source_pair()
+    with (output / "lb-source.diff").open("x") as stream:
+        stream.writelines(difflib.unified_diff(
+            old.splitlines(keepends=True), new.splitlines(keepends=True),
+            fromfile=f"{LEGACY}:microbench/src/m2_kernels.cuh",
+            tofile="microbench/src/spill_l1_local.cuh",
+        ))
     return {
         "schema": 1,
         "binary_sha256": sha(binary),
         "legacy": legacy,
         "artifacts": {name: sha(output / name) for name in ARTIFACTS},
         "instances": static_rows,
+        "lb_comparison": compare_lb(sass, usage),
     }
 
 
@@ -331,6 +466,13 @@ def require_preflight(path, binary):
     static_record = json.loads((evidence / "static.json").read_text())
     if static_record["binary_sha256"] != packet["binary_sha256"]:
         raise ValueError("Static check used a different measurement binary")
+    pairs = static_record["lb_comparison"]
+    if (
+        len(pairs) != 3
+        or {p["frame_bytes_per_thread"] for p in pairs} != set(spill_l1.FRAMES)
+        or not all(p["resources_identical"] and p["loop_identical"] for p in pairs)
+    ):
+        raise ValueError("The instrumented LB does not match the uninstrumented LB loop and resources")
     review = json.loads((evidence / "instruction-review.json").read_text())
     if review["static_sha256"] != packet["static_sha256"]:
         raise ValueError("Instruction review used a different static record")

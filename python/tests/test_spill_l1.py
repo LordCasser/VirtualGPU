@@ -248,6 +248,8 @@ def capture_raw():
             static_shared_bytes=0,
             max_threads_per_block=1024,
         )
+        if point["arm"] == "LB":
+            point["original_lb_active_ctas_per_sm"] = 2
     for point in process["s"] + process["reload"]:
         point.update(sm_mhz_before=2000, sm_mhz_after=2000)
     process.update(warmup=3, stack_limits=[1024] * 5)
@@ -456,9 +458,45 @@ def test_matched_pairs_require_same_residency_and_stable_attributes():
     from microbench import spill_l1_capture as capture
 
     process = capture_raw()
-    process["reload"][0]["active_ctas_per_sm"] += 1
+    mirror = next(p for p in process["reload"] if p["arm"] == "GB")
+    mirror["active_ctas_per_sm"] += 1
     with pytest.raises(capture.VoidProcess, match="residency"):
         capture.validate_placement(process)
     process["reload"][0]["registers_per_thread"] += 1
     with pytest.raises(ValueError, match="changed between contexts"):
         capture.runtime_resources(process)
+
+
+def test_lb_loop_compares_encoding_and_relative_targets():
+    from microbench import spill_l1_checks as checks
+
+    original = [
+        [0x10, "LDL R1, [R2]", "0x" + "1" * 16, "0x" + "2" * 16],
+        [0x20, "@P0 BRA 0x10", "0x" + "3" * 16, "0x" + "4" * 16],
+    ]
+    moved = deepcopy(original)
+    moved[0][0] += 0x40
+    moved[1][0] += 0x40
+    moved[1][1] = "@P0 BRA 0x50"
+    assert checks.normalized_lb_loop(original) == checks.normalized_lb_loop(moved)
+    moved[1][3] = "0x" + "5" * 16
+    assert checks.normalized_lb_loop(original) != checks.normalized_lb_loop(moved)
+    moved[1].pop()
+    with pytest.raises(ValueError, match="control word"):
+        checks.normalized_lb_loop(moved)
+
+
+def test_reduction_records_receipts_and_ignores_void_processes():
+    record = {
+        "binary_sha256": "binary", "freeze_sha256": "freeze",
+        "runs": [
+            {"process": 1, "valid": False},
+            {"process": 2, "valid": True, "raw": raw()},
+        ],
+    }
+    reduced = spill.reduce_capture(record)
+    assert reduced["binary_sha256"] == "binary" and reduced["freeze_sha256"] == "freeze"
+    run, = reduced["processes"]
+    assert run["process"] == 2
+    assert len(run["reload"]) == 60 and len(run["s"]) == 24
+    assert run["reload"][0]["median_context_launch_ns"] == run["s"][0]["median_window_ns"]
