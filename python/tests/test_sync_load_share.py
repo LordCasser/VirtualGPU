@@ -157,27 +157,68 @@ def test_sass_requires_cache_policy_smid_and_equal_work(changes):
     assert share.sass_check(sass_text(**changes))["status"] == "failed"
 
 
-@pytest.mark.parametrize("local_bytes", [0, 16])
-def test_binary_receipt_binds_resources_and_refuses_spills(monkeypatch, tmp_path, local_bytes):
+@pytest.mark.parametrize("mode", [share.MODE, share.REUSE_MODE])
+@pytest.mark.parametrize(
+    ("arch", "shared", "expects_pass"),
+    [
+        ("sm_89", (0, 0), True),
+        ("sm_89", (1024, 1024), False),
+        ("sm_121", (1024, 1024), True),
+        ("sm_121", (0, 0), False),
+        ("sm_121", (1023, 1023), False),
+        ("sm_121", (1025, 1025), False),
+        ("sm_121", (1536, 1536), False),
+        ("sm_121", (5120, 5120), False),
+        ("sm_121", (1024, None), False),
+        ("sm_121", (1024, 0), False),
+        ("sm_121", (0, 1024), False),
+        ("sm_121a", (0, 0), True),
+        ("sm_121a", (1024, 1024), False),
+    ],
+)
+def test_binary_receipt_requires_exact_shared_baseline(
+    monkeypatch, tmp_path, mode, arch, shared, expects_pass
+):
+    check_resource_receipt(monkeypatch, tmp_path, mode, arch, shared, expects_pass=expects_pass)
+
+
+@pytest.mark.parametrize(("stack", "local"), [(16, 0), (0, 16), (None, 0), (0, None)])
+def test_binary_receipt_still_requires_zero_stack_and_local(monkeypatch, tmp_path, stack, local):
+    check_resource_receipt(
+        monkeypatch,
+        tmp_path,
+        share.MODE,
+        "sm_121",
+        (1024, 1024),
+        stack=stack,
+        local=local,
+        expects_pass=False,
+    )
+
+
+def check_resource_receipt(
+    monkeypatch, tmp_path, mode, arch, shared, *, expects_pass, stack=0, local=0
+):
     binary = tmp_path / "binary"
     binary.write_bytes(b"compiled bytes")
     output = tmp_path / "check.json"
-    resources = "".join(
-        f" Function _ZN15sync_load_reuse12share_kernelILb{branch}EEEv:\n"
-        f"  REG:70 STACK:0 SHARED:0 LOCAL:{local_bytes}\n"
-        for branch in (0, 1)
-    )
-    sass = sass_text()
+    name = "12share_kernel" if mode == share.MODE else "6kernel"
+    resources = ""
+    for branch, size in enumerate(shared):
+        usage = {"REG": 70, "STACK": stack, "SHARED": size, "LOCAL": local}
+        fields = " ".join(f"{field}:{value}" for field, value in usage.items() if value is not None)
+        resources += f" Function _ZN15sync_load_reuse{name}ILb{branch}EEEv:\n  {fields}\n"
+    sass = sass_text().replace("12share_kernel", name)
 
     def disassemble(command, *, text):
         assert text
-        assert command[1:3] == ["-arch", "sm_89"]
+        assert command[1:3] == ["-arch", arch]
         assert command[-1] == str(binary)
         return resources if "-res-usage" in command else sass
 
     monkeypatch.setattr(share.subprocess, "check_output", disassemble)
-    receipt = share.binary_receipt(binary, output, share.MODE, "sm_89")
-    assert receipt["status"] == ("passed" if local_bytes == 0 else "failed")
+    receipt = share.binary_receipt(binary, output, mode, arch)
+    assert receipt["status"] == ("passed" if expects_pass else "failed")
     for path, key in (
         (binary, "binary_sha256"),
         (output.with_suffix(".sass.txt"), "sass_sha256"),
