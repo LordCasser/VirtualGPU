@@ -1,0 +1,218 @@
+[
+  {
+    "ctas_per_sm": 1,
+    "dynamic_smem_bytes": 101376,
+    "level": "l2",
+    "load": "default",
+    "region_bytes": 65536,
+    "sharing": "none",
+    "steps": 2447
+  },
+  {
+    "ctas_per_sm": 1,
+    "dynamic_smem_bytes": 101376,
+    "level": "l2",
+    "load": "cg",
+    "region_bytes": 65536,
+    "sharing": "none",
+    "steps": 2468
+  },
+  {
+    "ctas_per_sm": 2,
+    "dynamic_smem_bytes": 50176,
+    "level": "l2",
+    "load": "default",
+    "region_bytes": 65536,
+    "sharing": "none",
+    "steps": 1593
+  },
+  {
+    "ctas_per_sm": 2,
+    "dynamic_smem_bytes": 50176,
+    "level": "l2",
+    "load": "cg",
+    "region_bytes": 65536,
+    "sharing": "none",
+    "steps": 1580
+  },
+  {
+    "ctas_per_sm": 2,
+    "dynamic_smem_bytes": 50176,
+    "level": "l2",
+    "load": "default",
+    "region_bytes": 65536,
+    "sharing": "a_only",
+    "steps": 1866
+  },
+  {
+    "ctas_per_sm": 2,
+    "dynamic_smem_bytes": 50176,
+    "level": "l2",
+    "load": "cg",
+    "region_bytes": 65536,
+    "sharing": "a_only",
+    "steps": 1555
+  },
+  {
+    "ctas_per_sm": 2,
+    "dynamic_smem_bytes": 50176,
+    "level": "l2",
+    "load": "default",
+    "region_bytes": 65536,
+    "sharing": "full",
+    "steps": 2372
+  },
+  {
+    "ctas_per_sm": 2,
+    "dynamic_smem_bytes": 50176,
+    "level": "l2",
+    "load": "cg",
+    "region_bytes": 65536,
+    "sharing": "full",
+    "steps": 1540
+  },
+  {
+    "ctas_per_sm": 3,
+    "dynamic_smem_bytes": 33024,
+    "level": "l2",
+    "load": "default",
+    "region_bytes": 65536,
+    "sharing": "none",
+    "steps": 1088
+  },
+  {
+    "ctas_per_sm": 3,
+    "dynamic_smem_bytes": 33024,
+    "level": "l2",
+    "load": "cg",
+    "region_bytes": 65536,
+    "sharing": "none",
+    "steps": 1094
+  },
+  {
+    "ctas_per_sm": 3,
+    "dynamic_smem_bytes": 33024,
+    "level": "l2",
+    "load": "default",
+    "region_bytes": 65536,
+    "sharing": "a_only",
+    "steps": 1297
+  },
+  {
+    "ctas_per_sm": 3,
+    "dynamic_smem_bytes": 33024,
+    "level": "l2",
+    "load": "cg",
+    "region_bytes": 65536,
+    "sharing": "a_only",
+    "steps": 1024
+  },
+  {
+    "ctas_per_sm": 3,
+    "dynamic_smem_bytes": 33024,
+    "level": "l2",
+    "load": "default",
+    "region_bytes": 65536,
+    "sharing": "full",
+    "steps": 2322
+  },
+  {
+    "ctas_per_sm": 3,
+    "dynamic_smem_bytes": 33024,
+    "level": "l2",
+    "load": "cg",
+    "region_bytes": 65536,
+    "sharing": "full",
+    "steps": 1093
+  },
+  {
+    "ctas_per_sm": 4,
+    "dynamic_smem_bytes": 24576,
+    "level": "l2",
+    "load": "default",
+    "region_bytes": 65536,
+    "sharing": "none",
+    "steps": 1024
+  },
+  {
+    "ctas_per_sm": 4,
+    "dynamic_smem_bytes": 24576,
+    "level": "l2",
+    "load": "cg",
+    "region_bytes": 65536,
+    "sharing": "none",
+    "steps": 1024
+  },
+  {
+    "ctas_per_sm": 4,
+    "dynamic_smem_bytes": 24576,
+    "level": "l2",
+    "load": "default",
+    "region_bytes": 65536,
+    "sharing": "a_only",
+    "steps": 1024
+  },
+  {
+    "ctas_per_sm": 4,
+    "dynamic_smem_bytes": 24576,
+    "level": "l2",
+    "load": "cg",
+    "region_bytes": 65536,
+    "sharing": "a_only",
+    "steps": 1024
+  },
+  {
+    "ctas_per_sm": 4,
+    "dynamic_smem_bytes": 24576,
+    "level": "l2",
+    "load": "default",
+    "region_bytes": 65536,
+    "sharing": "full",
+    "steps": 2023
+  },
+  {
+    "ctas_per_sm": 4,
+    "dynamic_smem_bytes": 24576,
+    "level": "l2",
+    "load": "cg",
+    "region_bytes": 65536,
+    "sharing": "full",
+    "steps": 1024
+  },
+  {
+    "ctas_per_sm": 2,
+    "dynamic_smem_bytes": 50176,
+    "level": "dram",
+    "load": "default",
+    "region_bytes": 4194304,
+    "sharing": "none",
+    "steps": 1024
+  },
+  {
+    "ctas_per_sm": 2,
+    "dynamic_smem_bytes": 50176,
+    "level": "dram",
+    "load": "cg",
+    "region_bytes": 4194304,
+    "sharing": "none",
+    "steps": 1024
+  },
+  {
+    "ctas_per_sm": 2,
+    "dynamic_smem_bytes": 50176,
+    "level": "dram",
+    "load": "default",
+    "region_bytes": 4194304,
+    "sharing": "full",
+    "steps": 1024
+  },
+  {
+    "ctas_per_sm": 2,
+    "dynamic_smem_bytes": 50176,
+    "level": "dram",
+    "load": "cg",
+    "region_bytes": 4194304,
+    "sharing": "full",
+    "steps": 1024
+  }
+]
