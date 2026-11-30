@@ -166,7 +166,7 @@ static void print_json_escaped(const char* s) {
   std::putchar('"');
 }
 
-static int run_query(int device) {
+static int run_query(int device, bool identity = false) {
   cudaDeviceProp prop{};
   CUDA_CHECK(cudaGetDeviceProperties(&prop, device));
 
@@ -188,6 +188,13 @@ static int run_query(int device) {
 
   std::printf("{\n");
   std::printf("  \"device\": %d,\n", device);
+  if (identity) {
+    int visible = 0;
+    CUDA_CHECK(cudaGetDeviceCount(&visible));
+    std::printf("  \"visible_devices\": %d,\n  \"uuid\": \"", visible);
+    for (unsigned char byte : prop.uuid.bytes) std::printf("%02x", static_cast<unsigned int>(byte));
+    std::printf("\",\n");
+  }
   std::printf("  \"name\": ");
   print_json_escaped(prop.name);
   std::printf(",\n");
@@ -503,6 +510,7 @@ static int run_cta_dispatch(int device, int repeats) {
 #include "barrier_pipeline.cuh"
 #include "decode_closed_loop.cuh"
 #include "sync_load_reuse.cuh"
+#include "sync_load_share.cuh"
 #include "local_bw.cuh"
 #include "spill_l1_diagnostic.cuh"
 
@@ -586,11 +594,12 @@ int main(int argc, char** argv) {
       mode != "h5-dram" &&
       mode != "h5-staging" &&
       mode != "sync-load-reuse" &&
+      mode != "sync-load-share" &&
       mode != "local-bw" &&
       mode != "spill-l1-diagnostic" &&
       mode != "barrier-pipeline") {
     std::fprintf(stderr, "Launch schedules apply only to mlp, strided-mlp, dram-bw, l2, closed-loop, l2-merge, mma, "
-                         "gmem-issue, gmem-issue-controlled, sync-loop, closed-loop-mma, spill-latency, mma-chain, sync-loop-multicta, sync-loop-ablation, sync-loop-reconcile, mma-softmax-chain, serial-fill, stage-overhead, sfu-shfl, cp-async, launch, latency, latency-curve, l1-carveout, l2-rescan, barrier-step, decode-closed-loop, h5-dram, h5-staging, sync-load-reuse, local-bw, spill-l1-diagnostic and barrier-pipeline\n");
+                         "gmem-issue, gmem-issue-controlled, sync-loop, closed-loop-mma, spill-latency, mma-chain, sync-loop-multicta, sync-loop-ablation, sync-loop-reconcile, mma-softmax-chain, serial-fill, stage-overhead, sfu-shfl, cp-async, launch, latency, latency-curve, l1-carveout, l2-rescan, barrier-step, decode-closed-loop, h5-dram, h5-staging, sync-load-reuse, sync-load-share, local-bw, spill-l1-diagnostic and barrier-pipeline\n");
     return 2;
   }
 
@@ -637,6 +646,7 @@ int main(int argc, char** argv) {
     else if (mode == "h5-dram") result = run_h5_dram(device, samples, warmup, schedule.get());
     else if (mode == "h5-staging") result = run_h5_staging(device, samples, warmup, schedule.get());
     else if (mode == "sync-load-reuse") result = run_sync_load_reuse(device, samples, warmup, schedule.get());
+    else if (mode == "sync-load-share") result = run_sync_load_share(device, samples, warmup, schedule.get());
     else if (mode == "local-bw") result = run_local_bw(device, samples, warmup, schedule.get());
     else if (mode == "spill-l1-diagnostic") result = spill_l1::run(device, samples, warmup, *schedule);
     else if (mode == "barrier-pipeline") result = run_barrier_pipeline(device, samples, warmup, schedule.get());
@@ -650,6 +660,9 @@ int main(int argc, char** argv) {
   }
   if (mode == "query") {
     return run_query(device);
+  }
+  if (mode == "r1-device-identity") {
+    return run_query(device, true);
   }
   if (mode == "read-soak") {
     return run_read_soak(device);

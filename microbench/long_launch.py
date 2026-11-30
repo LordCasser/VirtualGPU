@@ -155,6 +155,9 @@ DESIGN_FIELDS = {
     },
     # Diagnostic (docs/results/analysis/v0.3-sync-load-gemm-plan.md); not in a profile.
     "sync-load-reuse": {"points": ("level", "ctas_per_sm", "sharing", "load")},
+    "sync-load-share": {
+        "points": ("level", "ctas_per_sm", "sharing", "load", "region_bytes", "dynamic_smem_bytes")
+    },
     # Diagnostic (docs/results/analysis/v0.3-local-pipe-bw-plan.md); not in a profile.
     "local-bw": {"points": ("op", "width_bytes", "tier", "num_warps", "frame_bytes_per_thread")},
     "mma-chain": {
