@@ -118,6 +118,7 @@ Bundled profiles:
 | `l4` | NVIDIA L4 | Not yet |
 | `l40s` | NVIDIA L40S | Not yet |
 | `rtx3070` | NVIDIA GeForce RTX 3070 | Not yet |
+| `rtx4060-laptop` | NVIDIA GeForce RTX 4060 Laptop GPU | Not yet |
 | `rtx4090` | NVIDIA GeForce RTX 4090 | Not yet |
 | `rtxpro5000-72gb` | NVIDIA RTX PRO 5000 72GB Blackwell | Not yet |
 | `rtxpro6000` | NVIDIA RTX PRO 6000 Blackwell Server Edition | Not yet |
