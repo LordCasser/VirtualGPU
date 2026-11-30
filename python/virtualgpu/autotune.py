@@ -42,10 +42,44 @@ def _unwrap_kernel_and_configs(
     return kernel, list(configs)
 
 
-def _config_to_dict(cfg: Any, index: int) -> tuple[str, dict[str, int]]:
+def _first_present(flat: Mapping[str, int], keys: tuple[str, ...]) -> tuple[str | None, int | None]:
+    for k in keys:
+        if k in flat:
+            return k, flat[k]
+    return None, None
+
+
+def _canonical_config_id(flat: Mapping[str, int]) -> str:
+    """Derive a deterministic, input-order-independent config_id from config knobs."""
+    km, bm = _first_present(flat, ("BLOCK_SIZE_M", "BLOCK_M", "BM"))
+    kn, bn = _first_present(flat, ("BLOCK_SIZE_N", "BLOCK_N", "BN"))
+    kk, bk = _first_present(flat, ("BLOCK_SIZE_K", "BLOCK_K", "BK"))
+    kw, nw = _first_present(flat, ("num_warps",))
+    ks, ns = _first_present(flat, ("num_stages",))
+    if km is not None and kn is not None and kk is not None and kw is not None and ks is not None:
+        used = {km, kn, kk, kw, ks}
+        parts = [f"m{bm}n{bn}k{bk}", f"w{nw}s{ns}"]
+        kg, gm = _first_present(flat, ("GROUP_SIZE_M", "GROUP_M"))
+        if kg is not None:
+            used.add(kg)
+            parts.append(f"g{gm}")
+        if flat.get("num_ctas") == 1:
+            used.add("num_ctas")
+        for k in sorted(flat):
+            if k not in used:
+                parts.append(f"{k}={flat[k]}")
+        return "cfg_" + "_".join(parts)
+
+    if not flat:
+        return "cfg_default"
+    return "cfg_" + "_".join(f"{k}={flat[k]}" for k in sorted(flat))
+
+
+def _config_to_dict(cfg: Any, index: int = 0) -> tuple[str, dict[str, int]]:
     """Convert a triton.Config or mapping into (config_id, flat_int_dict)."""
+    del index
     if isinstance(cfg, Mapping):
-        cid = str(cfg.get("config_id", f"cfg_{index:03d}"))
+        explicit_id = cfg.get("config_id")
         flat: dict[str, int] = {}
         if "tile" in cfg:
             bm, bn, bk = cfg["tile"]
@@ -57,6 +91,7 @@ def _config_to_dict(cfg: Any, index: int) -> tuple[str, dict[str, int]]:
                 continue
             if isinstance(v, (int, bool)):
                 flat[str(k)] = int(v)
+        cid = str(explicit_id) if explicit_id is not None else _canonical_config_id(flat)
         return cid, flat
 
     # triton.Config instance
@@ -65,16 +100,7 @@ def _config_to_dict(cfg: Any, index: int) -> tuple[str, dict[str, int]]:
     for k, v in raw.items():
         if v is not None and isinstance(v, (int, bool)):
             flat[str(k)] = int(v)
-    bm = flat.get("BLOCK_SIZE_M", flat.get("BLOCK_M", flat.get("BM")))
-    bn = flat.get("BLOCK_SIZE_N", flat.get("BLOCK_N", flat.get("BN")))
-    bk = flat.get("BLOCK_SIZE_K", flat.get("BLOCK_K", flat.get("BK")))
-    nw = flat.get("num_warps")
-    ns = flat.get("num_stages")
-    if bm and bn and bk and nw and ns:
-        cid = f"cfg_{index:03d}_m{bm}n{bn}k{bk}_w{nw}s{ns}"
-    else:
-        cid = f"cfg_{index:03d}"
-    return cid, flat
+    return _canonical_config_id(flat), flat
 
 
 def _primary_bottleneck(bound_fraction: Mapping[str, float] | None) -> dict[str, Any] | None:
@@ -187,14 +213,34 @@ def _rank_configs(
     src_text = getattr(fn, "src", None) or getattr(fn, "__name__", repr(fn))
     kernel_source_sha256 = hashlib.sha256(src_text.encode("utf-8")).hexdigest()
 
-    config_objects: dict[str, Any] = {}
-    cids: list[str] = []
+    raw_cids: list[str] = []
     flat_configs: list[dict[str, int]] = []
     for idx, orig_cfg in enumerate(configs):
-        cid, flat_cfg = _config_to_dict(orig_cfg, idx)
-        config_objects[cid] = orig_cfg
-        cids.append(cid)
+        base_cid, flat_cfg = _config_to_dict(orig_cfg, idx)
+        raw_cids.append(base_cid)
         flat_configs.append(flat_cfg)
+
+    by_base: dict[str, list[int]] = {}
+    for idx, base_cid in enumerate(raw_cids):
+        by_base.setdefault(base_cid, []).append(idx)
+
+    cids = list(raw_cids)
+    taken = set(raw_cids)
+    for base_cid in sorted(by_base):
+        group = by_base[base_cid]
+        if len(group) > 1:
+            ordered = sorted(group, key=lambda i: tuple(sorted(flat_configs[i].items())))
+            suffix = 2
+            for i in ordered[1:]:
+                candidate = f"{base_cid}#{suffix}"
+                while candidate in taken:
+                    suffix += 1
+                    candidate = f"{base_cid}#{suffix}"
+                cids[i] = candidate
+                taken.add(candidate)
+                suffix += 1
+
+    config_objects: dict[str, Any] = {cid: orig_cfg for cid, orig_cfg in zip(cids, configs)}
 
     extracted_batch = extract_gemm_kernel_ir_batch(
         fn,
@@ -226,9 +272,13 @@ def _rank_configs(
             )
             continue
         ir, ir_json = item
-        if not toolchain_sample:
-            toolchain_sample = dict(ir["metadata"].get("toolchain", {}))
         ready_items.append((cid, flat_cfg, ir, ir_json))
+
+    for _cid, _flat_cfg, ir, _ir_json in sorted(ready_items, key=lambda item: item[0]):
+        tc = ir["metadata"].get("toolchain")
+        if tc:
+            toolchain_sample = dict(tc)
+            break
 
     # Use core.predict_batch when available so profile parsing and draw sampling happen once.
     raw_preds: list[dict[str, Any]] = []
@@ -315,6 +365,7 @@ def _rank_configs(
         ok_entries.append(entry)
 
     ok_entries.sort(key=lambda e: (e["nominal_latency_ns"], e["config_id"]))
+    bad_entries.sort(key=lambda e: e["config_id"])
     ranking = ok_entries + bad_entries
 
     shortlist_entries = ok_entries[:top_k]

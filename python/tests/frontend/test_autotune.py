@@ -150,9 +150,9 @@ class _DeterministicCore:
 
     @staticmethod
     def pair_verdict(a: list[float], b: list[float]) -> str:
-        if all(x * 1.05 < y for x, y in zip(a, b)):
+        if all(x >= 0.0 and x < y and x * 1.05 <= y for x, y in zip(a, b)):
             return "a_faster"
-        if all(y * 1.05 < x for x, y in zip(a, b)):
+        if all(y >= 0.0 and y < x and y * 1.05 <= x for x, y in zip(a, b)):
             return "b_faster"
         return "indistinguishable"
 
@@ -400,3 +400,69 @@ def test_kernel_ir_disk_cache_and_predict_batch_path(
     assert r2.status == "ok"
     assert batch_calls == 2
     assert r2.shortlist == r1.shortlist
+
+
+def test_autotune_shortlist_is_invariant_to_config_order_under_ties(tmp_path: Path) -> None:
+    class _AllTiedCore(_DeterministicCore):
+        @staticmethod
+        def predict(
+            kernel_ir_json: str,
+            profile_json: str,
+            l2_state: str = "cold",
+            draws: int = 32,
+            seed: int = 17,
+        ) -> dict[str, Any]:
+            ir = json.loads(kernel_ir_json)
+            if ir["resources"]["static_smem_bytes"] > 100_000:
+                return {
+                    "status": "unsupported",
+                    "l2_state": l2_state,
+                    "dispatch_policy": "round_robin",
+                    "reason": "TooMuchSharedMemory",
+                }
+            base = 10000.0
+            by_draw = {str(i): base * (1.0 + 0.001 * i) for i in range(draws + 1)}
+            return {
+                "status": "ok",
+                "l2_state": l2_state,
+                "dispatch_policy": "round_robin",
+                "time_ns": base,
+                "draws": by_draw,
+                "makespan_ns": 9000.0,
+                "ctas_per_sm": 1,
+                "occupancy_limiter": "Registers",
+                "waves": 2,
+                "tail_efficiency": 1.0,
+                "load_bytes": 4096,
+                "l2_hit_bytes": 2048,
+                "dram_bytes": 2048,
+                "bound_fraction": {"mma": 0.75, "dram": 0.25},
+                "flags": [],
+                "diagnostics": [],
+            }
+
+    fwd = autotune_offline(
+        _autotuned_gemm.fn,
+        configs=_TEST_CONFIGS,
+        shape=(1024, 1024, 512),
+        profile=PROFILE_EXAMPLE_PATH,
+        draws=8,
+        top_k=1,
+        cache_dir=tmp_path / "cache",
+        core_module=_AllTiedCore,
+    )
+    rev = autotune_offline(
+        _autotuned_gemm.fn,
+        configs=list(reversed(_TEST_CONFIGS)),
+        shape=(1024, 1024, 512),
+        profile=PROFILE_EXAMPLE_PATH,
+        draws=8,
+        top_k=1,
+        cache_dir=tmp_path / "cache",
+        core_module=_AllTiedCore,
+    )
+    assert fwd.best_config_id == rev.best_config_id
+    assert fwd.best_config.all_kwargs() == rev.best_config.all_kwargs()
+    assert fwd.shortlist == rev.shortlist
+    assert [r["config_id"] for r in fwd.ranking] == [r["config_id"] for r in rev.ranking]
+    assert fwd.indistinguishable_pairs == rev.indistinguishable_pairs

@@ -51,6 +51,10 @@ def test_draws_are_shared_and_include_the_nominal_draw():
 def test_pair_verdict_uses_the_five_percent_band():
     assert _core.pair_verdict([90.0, 94.0], [100.0, 100.0]) == "a_faster"
     assert _core.pair_verdict([90.0, 96.0], [100.0, 100.0]) == "indistinguishable"
+    assert _core.pair_verdict([100.0], [105.0]) == "a_faster"
+    assert _core.pair_verdict([105.0], [100.0]) == "b_faster"
+    assert _core.pair_verdict([3.0], [3.15]) == "indistinguishable"
+    assert _core.pair_verdict([3.15], [3.0]) == "indistinguishable"
     with pytest.raises(ValueError):
         _core.pair_verdict([1.0], [1.0, 2.0])
 
