@@ -166,6 +166,7 @@ pub fn kernel_from_ir(ir: &KernelIR) -> Result<Kernel, ModelError> {
 pub struct IrL2<'a> {
     model: L2Model<'a>,
     policy: HashMap<String, CachePolicy>,
+    capacity_peak: Option<u64>,
 }
 
 impl<'a> IrL2<'a> {
@@ -196,6 +197,37 @@ impl<'a> IrL2<'a> {
         IrL2 {
             model: L2Model::new(ir, L2Profile::from(p), initial, options),
             policy,
+            capacity_peak: None,
+        }
+    }
+
+    #[cfg_attr(not(any(feature = "python", test)), allow(dead_code))]
+    pub(crate) fn geometry_supported(ir: &KernelIR) -> bool {
+        ir.access_map.values().all(|entry| {
+            matches!(
+                entry,
+                ir::AccessEntry::Strided2dPerOuterTile {
+                    sidecar_ref: None,
+                    ..
+                }
+            )
+        })
+    }
+
+    #[cfg_attr(not(any(feature = "python", test)), allow(dead_code))]
+    pub(crate) fn track_geometry(&mut self) {
+        self.capacity_peak = Some(self.model.capacity_working_set_bytes());
+    }
+
+    #[cfg_attr(not(any(feature = "python", test)), allow(dead_code))]
+    pub(crate) fn geometry_bytes(&self) -> Option<(u64, u64)> {
+        self.capacity_peak
+            .map(|peak| (peak, self.model.total_read_footprint_bytes()))
+    }
+
+    fn update_geometry(&mut self) {
+        if let Some(peak) = &mut self.capacity_peak {
+            *peak = (*peak).max(self.model.capacity_working_set_bytes());
         }
     }
 
@@ -214,6 +246,7 @@ impl L2 for IrL2<'_> {
 
     fn begin_tile(&mut self, sm: u32, program: u32, tile: u32, t_ns: f64) {
         self.model.begin_tile(sm, program, tile, t_ns);
+        self.update_geometry();
     }
 
     fn end_tile(&mut self, sm: u32, program: u32, tile: u32, t_ns: f64) {
@@ -299,11 +332,156 @@ impl L2 for IrL2<'_> {
             bytes,
             0,
         );
+        self.update_geometry();
         SpillSplit {
             l1: l1_bytes_per_iter as f64,
             l2: l2_bytes_per_iter as f64,
             dram: dram_bytes_per_iter as f64,
             miss: overflow_ratio,
         }
+    }
+}
+
+#[cfg(test)]
+mod geometry_tests {
+    use super::*;
+    use crate::ir::{AccessEntry, Strided2dEntry};
+    use crate::sim::{simulate, Machine};
+
+    fn inputs() -> (KernelIR, Profile) {
+        (
+            KernelIR::from_json_str(include_str!("../../../schemas/examples/gemm_sm89.json"))
+                .unwrap(),
+            Profile::from_json(include_str!("../../../profiles/rtx4070.json")).unwrap(),
+        )
+    }
+
+    fn one_read(ir: &mut KernelIR, entries: Vec<Strided2dEntry>) {
+        ir.launch.grid = [entries.len() as u32, 1, 1];
+        ir.body.pipeline_loop.ops.retain(|op| match op {
+            Op::GmemLoad(load) => load.access_ref == "acc_A",
+            _ => true,
+        });
+        ir.access_map.insert(
+            "acc_A".to_string(),
+            AccessEntry::Strided2dPerOuterTile {
+                sidecar_ref: None,
+                entries,
+            },
+        );
+    }
+
+    #[test]
+    fn exact_geometry_bytes_at_band_edges() {
+        let (mut ir, mut p) = inputs();
+        p.specs.l2_sector_bytes = 1;
+        for endpoint in [18 * 1024 * 1024, 30 * 1024 * 1024] {
+            for bytes in [endpoint - 1, endpoint, endpoint + 1] {
+                one_read(
+                    &mut ir,
+                    vec![Strided2dEntry(0, 0, 0, 1, bytes, bytes, 0, false)],
+                );
+                let mut l2 = IrL2::new(&ir, &p, L2InitState::Warm, L2Options::default());
+                assert_eq!(l2.geometry_bytes(), None);
+                l2.track_geometry();
+                assert_eq!(l2.geometry_bytes(), Some((0, bytes)));
+                l2.begin_tile(0, 0, 0, 0.0);
+                assert_eq!(l2.model.capacity_working_set_bytes(), bytes);
+                assert_eq!(l2.geometry_bytes(), Some((bytes, bytes)));
+            }
+        }
+    }
+
+    #[test]
+    fn explicit_blocks_are_uncomputable_for_geometry() {
+        let (mut ir, _) = inputs();
+        assert!(IrL2::geometry_supported(&ir));
+        ir.access_map.insert(
+            "acc_A".to_string(),
+            AccessEntry::ExplicitBlocks {
+                sidecar_ref: None,
+                entries: vec![],
+            },
+        );
+        assert!(!IrL2::geometry_supported(&ir));
+    }
+
+    #[test]
+    fn geometry_peak_follows_active_chunks_and_persistent_spill() {
+        let (mut ir, p) = inputs();
+        let first = Strided2dEntry(0, 0, 0, 1, 64, 64, 0, false);
+        let overlap = Strided2dEntry(0, 0, 32, 1, 64, 64, 0, false);
+        one_read(&mut ir, vec![first, first, overlap]);
+        for state in [L2InitState::Cold, L2InitState::Warm] {
+            let mut l2 = IrL2::new(&ir, &p, state, L2Options::default());
+            l2.track_geometry();
+            let mut expected = 0;
+            for (program, bytes) in [(0, 64), (1, 64), (2, 128)] {
+                l2.begin_tile(program, program, 0, 0.0);
+                assert_eq!(l2.model.capacity_working_set_bytes(), bytes);
+                expected = expected.max(bytes);
+                assert_eq!(l2.geometry_bytes(), Some((expected, 128)));
+            }
+            for program in [0, 1, 2] {
+                l2.end_tile(program, program, 0, 1.0);
+                assert_eq!(l2.geometry_bytes(), Some((128, 128)));
+            }
+            assert_eq!(l2.model.capacity_working_set_bytes(), 0);
+            l2.begin_tile(0, 0, 0, 2.0);
+            assert_eq!(l2.model.capacity_working_set_bytes(), 64);
+            let spill = Spill {
+                stack_frame_bytes: 16 * 1024,
+                bytes_per_thread: 4.0,
+                ..Spill::default()
+            };
+            l2.spill(0, 1024, 0, &spill);
+            let with_spill = l2.model.capacity_working_set_bytes();
+            assert!(with_spill > 128);
+            assert_eq!(l2.geometry_bytes(), Some((with_spill, 128)));
+            l2.end_tile(0, 0, 0, 3.0);
+            assert_eq!(l2.model.capacity_working_set_bytes(), with_spill - 64);
+            assert_eq!(l2.geometry_bytes(), Some((with_spill, 128)));
+        }
+    }
+
+    #[test]
+    fn recording_geometry_does_not_change_the_simulation() {
+        let (ir, p) = inputs();
+        let kernel = kernel_from_ir(&ir).unwrap();
+        let machine = Machine::nominal(&p, &kernel.mma_key).unwrap();
+        for state in [L2InitState::Cold, L2InitState::Warm] {
+            let mut plain = IrL2::new(&ir, &p, state, L2Options::default());
+            let mut diagnostic = IrL2::new(&ir, &p, state, L2Options::default());
+            diagnostic.track_geometry();
+            let expected = simulate(&kernel, &p, &machine, &mut plain).unwrap();
+            let tracked = simulate(&kernel, &p, &machine, &mut diagnostic).unwrap();
+            assert_eq!(expected, tracked);
+            assert_eq!(plain.geometry_bytes(), None);
+            let (w1, w2) = diagnostic.geometry_bytes().unwrap();
+            assert!(w1 > 0 && w2 > 0);
+            assert_eq!(diagnostic.model.active_working_set_bytes(), 0);
+        }
+    }
+
+    #[test]
+    fn total_read_geometry_covers_all_outer_tiles_and_inner_steps() {
+        let (mut ir, p) = inputs();
+        let stepped = Strided2dEntry(0, 0, 0, 1, 64, 64, 32, false);
+        let invariant = Strided2dEntry(0, 0, 32, 1, 64, 64, 0, false);
+        one_read(&mut ir, vec![stepped, invariant, stepped, invariant]);
+        ir.launch.grid = [2, 1, 1];
+        ir.body.outer_loop.trip_counts = ir::TripCounts::Uniform(2);
+        ir.body.pipeline_loop.trip_count_mode = ir::InnerTripCountMode::Uniform;
+        ir.body.pipeline_loop.trip_counts = ir::TripCounts::Uniform(3);
+        let mut l2 = IrL2::new(&ir, &p, L2InitState::Cold, L2Options::default());
+        l2.track_geometry();
+        assert_eq!(l2.geometry_bytes(), Some((0, 256)));
+        l2.begin_tile(0, 0, 0, 0.0);
+        l2.begin_tile(1, 1, 0, 0.0);
+        assert_eq!(l2.model.capacity_working_set_bytes(), 64);
+        l2.end_tile(0, 0, 0, 1.0);
+        l2.begin_tile(0, 0, 1, 1.0);
+        assert_eq!(l2.model.capacity_working_set_bytes(), 128);
+        assert_eq!(l2.geometry_bytes(), Some((128, 256)));
     }
 }

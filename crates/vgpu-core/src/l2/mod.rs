@@ -619,9 +619,7 @@ impl<'a> L2Model<'a> {
         let merged_raw = miss_raw * (sharing_count - 1.0) / sharing_count;
 
         let eff_cap = self.profile.l2_effective_capacity_bytes.max(1) as f64;
-        let working_set = (self
-            .active_working_set_bytes
-            .saturating_add(self.spill_l2_pressure_bytes)) as f64;
+        let working_set = self.capacity_working_set_bytes() as f64;
 
         let (cap_factor, near_cliff) = match self.options.eviction_mode {
             EvictionMode::SoftLru => {
@@ -743,9 +741,7 @@ impl<'a> L2Model<'a> {
         let l1_bytes = total_traffic.saturating_sub(overflow_bytes);
 
         let eff_cap = self.profile.l2_effective_capacity_bytes.max(1) as f64;
-        let working_set = (self
-            .active_working_set_bytes
-            .saturating_add(self.spill_l2_pressure_bytes)) as f64;
+        let working_set = self.capacity_working_set_bytes() as f64;
         let l2_fit = if working_set <= eff_cap {
             1.0
         } else {
@@ -764,6 +760,11 @@ impl<'a> L2Model<'a> {
 
     pub fn active_working_set_bytes(&self) -> u64 {
         self.active_working_set_bytes
+    }
+
+    pub(crate) fn capacity_working_set_bytes(&self) -> u64 {
+        self.active_working_set_bytes
+            .saturating_add(self.spill_l2_pressure_bytes)
     }
 
     pub fn total_read_footprint_bytes(&self) -> u64 {
@@ -893,6 +894,21 @@ fn make_chunk_key(tensor_idx: usize, e: Strided2dEntry) -> ChunkKey {
 mod tests {
     use super::*;
     use crate::ir::TripCounts;
+
+    #[test]
+    fn capacity_working_set_saturates_when_spill_is_added() {
+        let json = include_str!("../../../../schemas/examples/gemm_sm89.json");
+        let ir = KernelIR::from_json_str(json).unwrap();
+        let mut model = L2Model::new(
+            &ir,
+            synthetic_l2_profile(),
+            L2InitState::Cold,
+            L2Options::default(),
+        );
+        model.active_working_set_bytes = u64::MAX - 1;
+        model.spill_l2_pressure_bytes = 2;
+        assert_eq!(model.capacity_working_set_bytes(), u64::MAX);
+    }
 
     /// Deterministic synthetic L2 profile for mechanism tests (never depends on re-measured files).
     fn synthetic_l2_profile() -> L2Profile {

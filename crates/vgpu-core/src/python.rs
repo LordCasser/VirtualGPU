@@ -204,6 +204,49 @@ fn predict<'py>(
     record(py, &ir, &all, l2_state, result)
 }
 
+/// Return only the two registered L2 geometry values for the nominal draw.
+#[pyfunction]
+#[pyo3(signature = (kernel_ir_json, profile_json, l2_state = "cold"))]
+fn diagnose_l2_geometry<'py>(
+    py: Python<'py>,
+    kernel_ir_json: &str,
+    profile_json: &str,
+    l2_state: &str,
+) -> PyResult<Bound<'py, PyDict>> {
+    let initial = initial_state(l2_state)?;
+    let ir = parse_ir(kernel_ir_json)?;
+    let d = PyDict::new(py);
+    d.set_item("l2_state", l2_state)?;
+    if !IrL2::geometry_supported(&ir) {
+        d.set_item("status", "unsupported")?;
+        d.set_item("reason", "L2 geometry requires inline strided access maps")?;
+        return Ok(d);
+    }
+    let all = sampled(profile_json, 0, 17, false)?;
+    let draw = &all[0];
+    let result = py.detach(|| {
+        let kernel = kernel_from_ir(&ir)?;
+        let mut machine = Machine::nominal(&draw.profile, &kernel.mma_key)?;
+        machine.assumed_spill_scale = draw.assumed_spill_scale;
+        let mut l2 = IrL2::new(&ir, &draw.profile, initial, draw.l2);
+        l2.track_geometry();
+        simulate(&kernel, &draw.profile, &machine, &mut l2)?;
+        Ok::<_, ModelError>(l2.geometry_bytes().expect("enabled geometry recorder"))
+    });
+    match result {
+        Ok((w1, w2)) => {
+            d.set_item("status", "ok")?;
+            d.set_item("w1_peak_bytes", w1)?;
+            d.set_item("w2_total_read_bytes", w2)?;
+        }
+        Err(error) => {
+            d.set_item("status", "unsupported")?;
+            d.set_item("reason", format!("{error:?}"))?;
+        }
+    }
+    Ok(d)
+}
+
 /// Predict many kernel variants on one GPU profile, as `predict` does for
 /// each, but parsing the profile and sampling the draws once and spreading
 /// the variants over cores. Returns one dict per variant, in order, each
@@ -285,6 +328,7 @@ fn _core(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add("__version__", env!("CARGO_PKG_VERSION"))?;
     m.add_function(wrap_pyfunction!(predict, m)?)?;
     m.add_function(wrap_pyfunction!(predict_batch, m)?)?;
+    m.add_function(wrap_pyfunction!(diagnose_l2_geometry, m)?)?;
     m.add_function(wrap_pyfunction!(schema, m)?)?;
     m.add_function(wrap_pyfunction!(pair_verdict, m)?)?;
     m.add_function(wrap_pyfunction!(build_info, m)?)?;
