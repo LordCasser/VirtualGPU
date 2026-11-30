@@ -144,6 +144,14 @@ requires a fixed feature inventory and one fit per family, using the
 same coefficients on both devices. It leaves the training profile
 versions unspecified. Both owners must choose the profile pair in
 advance, before any fitting or comparison of fitted outcomes.
+[LukeGus selected option A](https://github.com/VirtualGPU/VirtualGPU/pull/89#pullrequestreview-6106343961)
+and requested an explicit permission extension. Both owners approved
+option A and the sequence recorded in the
+[training profile amendment](v03-training-profile-amendment.md).
+The new uses take effect on merge of that amendment. A separate
+numerical and execution registration must be approved and merged
+before the tag and any real feature generation. Neither profile
+option has been used for a v0.3 fit.
 
 | Candidate | Profiles and implications |
 | --- | --- |

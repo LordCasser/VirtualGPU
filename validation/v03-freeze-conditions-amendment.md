@@ -64,6 +64,10 @@ freeze record, formal evaluation report and device result. The new
 permission covers only the v0.3 freeze forecasts and the #66
 prediction-only sensitivity analysis. R1, barrier predictions,
 parameter selection and tuning remain outside this permission.
+The [training profile amendment](v03-training-profile-amendment.md)
+records both owners' approval for narrowly scoped historical training
+use, effective on merge. Real feature generation requires a separate
+approved and merged numerical and execution registration before the tag.
 [One-campaign carry-over](../docs/results/analysis/v0.3-rtx4070-carry-over-amendment.md),
 [third campaign](../docs/results/analysis/v0.3-rtx4070-profile-capture-attempts.md#third-campaign),
 [registered checks and profile receipt](../docs/results/analysis/v0.3-rtx4070-check-results.md)
