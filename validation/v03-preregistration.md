@@ -121,6 +121,8 @@ records the descriptive case flags and their interpretation.
 
 The [RTX 4070 freeze-use amendment](v03-rtx4070-freeze-use-amendment.md) records the approved Plan A eligibility exception for the prediction freeze and who may approve the final tag and label opening.
 
+[v0.3 freeze conditions amendment](v03-freeze-conditions-amendment.md)
+
 ## Evaluation design
 
 | Device | GEMM | Attention |
