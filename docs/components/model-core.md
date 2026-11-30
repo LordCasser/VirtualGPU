@@ -183,7 +183,7 @@ When variants are bound by different resources, profile errors do not cancel. Th
 - The optional `pipeline.barrier_step_ns` curve has its own shared multiplier after all existing measured and discrete dimensions. Its `perturb_group` metadata does not link it to other fields, so adding the curve preserves their samples.
 - Discrete dimensions are sampled alongside: the dispatch policy when the profile lists `candidate_policies` (3.2), and the L2 model's `eviction_mode` and `cross_wave_reuse` (2.3).
 - The same draws are used for every variant (common random numbers). An error shared by all variants moves them together, so only errors that affect the variants differently change their order. This is what makes the comparison paired.
-- Verdict for a pair (A, B): "A faster" if A is at least 5% faster in every draw including draw 0; "B faster" likewise; otherwise "indistinguishable". The 5% band is fixed, not tuned (see the verdict rule in [design.md](../design.md#decisions)). A softer rule can only be introduced if it is calibrated on calibration data, never on holdout data.
+- Verdict for a pair (A, B): "A faster" if A is at least 5% faster (`t_a * 1.05 <= t_b`, symmetric under swapping A and B) in every draw including draw 0; "B faster" likewise; otherwise "indistinguishable". The 5% band is fixed, not tuned (see the verdict rule in [design.md](../design.md#decisions)). A softer rule can only be introduced if it is calibrated on calibration data, never on holdout data.
 - If either variant has status `unsupported`, no verdict is given. If either has `unvalidated_feature`, the verdict is still computed, and the flag goes with it.
 - Verdicts are kept per pair, with no hard grouping, so non-transitive results are reported as they are.
 

@@ -343,3 +343,37 @@ fn ascend910b3_single_mte2_pipeline_and_nd2nz_row_issue() {
         r_mb1.makespan_ns
     );
 }
+
+#[test]
+fn example_gemm_prediction_bits_are_invariant_to_intra_phase_op_order() {
+    let ir_a = KernelIR::from_json_str(IR).unwrap();
+    ir_a.validate().unwrap();
+
+    let mut ir_b = ir_a.clone();
+    let ops = &mut ir_b.body.pipeline_loop.ops;
+    let mma_pos = ops
+        .iter()
+        .position(|op| matches!(op, vgpu_core::ir::Op::Mma(_)))
+        .expect("example GEMM has an MMA op");
+    let alu_pos = ops
+        .iter()
+        .position(|op| matches!(op, vgpu_core::ir::Op::Alu(_)))
+        .expect("example GEMM has an ALU op");
+    ops.swap(mma_pos, alu_pos);
+    ir_b.validate().unwrap();
+
+    let p = Profile::from_json(PROFILES[0]).unwrap();
+    let run = |ir: &KernelIR| {
+        let k = kernel_from_ir(ir).unwrap();
+        let m = Machine::nominal(&p, &k.mma_key).unwrap();
+        let mut l2 = IrL2::new(ir, &p, L2InitState::Cold, L2Options::default());
+        simulate(&k, &p, &m, &mut l2).unwrap()
+    };
+
+    let ra = run(&ir_a);
+    let rb = run(&ir_b);
+    assert_eq!(ra.time_ns.to_bits(), rb.time_ns.to_bits());
+    assert_eq!(ra.makespan_ns.to_bits(), rb.makespan_ns.to_bits());
+    assert_eq!(ra.dram_bytes.to_bits(), rb.dram_bytes.to_bits());
+    assert_eq!(ra.l2_hit_bytes.to_bits(), rb.l2_hit_bytes.to_bits());
+}

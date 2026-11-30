@@ -52,6 +52,7 @@ A failed freeze requirement was relaxed before any holdout prediction.
 
 ### Fixed
 
+- Make pairwise 5% verdicts symmetric when swapping variants and derive canonical config IDs in autotune so tied shortlists do not depend on input order
 - Preserve DRAM bytes and member round-trip costs when R1 groups main-loop loads
 - Average equally near barrier step costs and keep existing perturbation draws unchanged when the barrier field is present
 - Preserve the default L2 overlap summation order when tracking SM-local readers for R1
