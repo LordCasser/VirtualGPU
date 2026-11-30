@@ -1,0 +1,5 @@
+{
+  "status": "approved",
+  "manifest": "docs/results/analysis/v0.3-r1-gb10-freeze/manifest.json",
+  "freeze_sha256": "502fd34ec2e5090522ed744d3eaa034cc427c568c64af9fc92452c51c234c5fa"
+}
