@@ -77,9 +77,9 @@ Fix what made v0.2 miss on the RTX 4070 and GB10, and fix the profiles we alread
 - [x] Spill reloads cost latency on the critical path, using `spill_reload_latency_by_count`
 - [x] Spill traffic moves from L1 to L2 as a step at the L1 capacity for the chosen carveout (`l1_to_l2_spill_threshold_by_carveout`)
 - [x] Static per-loop counts of local loads from offline SASS for the two causal attention loops ([S1](docs/results/analysis/v0.3-local-load-s1.md))
-- [ ] Dynamic count of local loads per iteration, so the two causal attention loops are not summed into one spill figure: check the S1 counts against executed counts with the RTX 4070 counters and report the adopted count; since the spill decision is not decided, the core keeps its static count for v0.3
+- [x] Decide the dynamic local load count for v0.3: the core keeps its static count, since the spill decision is not decided; checking the S1 counts against RTX 4070 executed counts moves to 0.4.0, as the RTX 4070 is in use and the result cannot change v0.3 (#27)
 - [x] Split the static spill figure of causal attention between its two loops (`spill_loop_count`)
-- [ ] Capture `microbench.spill_counters` on the RTX 4070 and check the loop split with `scripts/posthoc_spill_split.py`
+- [x] Decide the RTX 4070 spill counter capture for v0.3: moved to 0.4.0 by owner decision, since it only reports a count (#27)
 - [x] Do not charge local memory bandwidth on a phase's chain on top of the measured reload latency (#15)
 - [x] Take the per-launch frame cost out of `extra_ns_vs_zero` in `spill-latency` (#15)
 - [x] Recollect `spill_reload_latency_by_count` on the RTX 4070 and GB10 with the launch cost taken out: both long-launch attempts failed (GB10 rule 3 at `8450ba9`, RTX 4070 rule 1 at `005c64e`), so the values stay provisional and neither GPU is run for the spill decision (#27)
@@ -121,8 +121,9 @@ Most inference kernels are tuned for data center cards, so the model has to work
 - [ ] Thread block clusters and distributed shared memory, for the kernels Triton emits them in
 - [ ] New microbenchmarks for each mechanism, under the same no fitting rule
 - [ ] Fix the measurement problems in the rtxpro6000 and a100-80gb profiles (issue #8)
-- [ ] Mix-dependent non-MMA issue rate: a new registered design for the mix study, since the v0.3 static check stopped on instruction order and end-of-timing proof, then new test points on both GPUs, implemented only if adopted (#27, [static result](docs/results/analysis/v0.3-mix-issue-rate-static-result.md))
-- [ ] R1 speed fix with bit-identical predictions, then register the scoring profiles, speed test and open scoring details, and score R1 on the `sync-load-share` points on GB10 and the RTX 4070 and switch it on only if it is adopted on both and no archived case is more than 10 times slower to predict (#47, [registration](docs/results/analysis/v0.3-l1-reuse-model-registration.md))
+- [ ] Mix-dependent non-MMA issue rate: a new registered design for the mix study, since the v0.3 static check stopped on instruction order and end-of-timing proof, then new test points on both GPUs, implemented only if adopted (#27, [static result](docs/results/analysis/v0.3-mix-issue-rate-static-result.md), new design in #81)
+- [ ] Capture `microbench.spill_counters` on the RTX 4070, check the loop split with `scripts/posthoc_spill_split.py`, and compare the S1 static local load counts with the executed ones ([S1](docs/results/analysis/v0.3-local-load-s1.md))
+- [ ] R1: register the scoring profiles, speed test and open scoring details (GB10 L2 points use the `resident` form, which leaves out the four-stage rotation), score the GB10 half first, then the speed fix with bit-identical predictions, and score R1 on the `sync-load-share` points on GB10 and the RTX 4070 and switch it on only if it is adopted on both and no archived case is more than 10 times slower to predict (#47, [registration](docs/results/analysis/v0.3-l1-reuse-model-registration.md))
 - [ ] Registered diagnosis of launch timing under WSL on the RTX 4070 (`launch` and `launch_cost_by_frame`), then measure its carried launch and spill fields if the capture design is fixed (#27)
 - [ ] Registered profile change that takes in the measured local memory rates on GB10 and the RTX 4070 ([GB10](docs/results/analysis/v0.3-local-bw-gb10-result.md), [RTX 4070](docs/results/analysis/v0.3-local-bw-rtx4070-result.md))
 - [ ] Recollect `spill_reload_latency_by_count` with the launch cost taken out, and measure `non_mma_issue_rate_per_sm_gips` and the estimated local memory rates, on the other bundled profiles
