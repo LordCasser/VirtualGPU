@@ -10,12 +10,13 @@ from .ascend_compiler import is_ascend_arch
 from .compiler import (
     ARTIFACT_HASH_VERSION,
     CompiledArtifacts,
+    MockTensor,
     compile_triton_aot,
     parse_arch_number,
     specialize_triton_call,
 )
+from .gemm_layout import align_up as _align_up
 from .scalar_eval import ScalarEvalResult, evaluate_ttgir_cta_offsets
-from .triton_gemm import MockTensor, _align_up
 from .ttgir import TtgirSummary, dtype_bits, parse_ttgir_summary
 
 

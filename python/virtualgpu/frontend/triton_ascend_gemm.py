@@ -11,62 +11,35 @@ from typing import Any
 
 from virtualgpu.frontend.ascend_compiler import (
     AscendCompiledArtifacts,
+    _ascend_cache_key,
     _mock_signature_for_fn,
     canonical_ascend_arch,
     compile_triton_ascend_aot,
 )
 from virtualgpu.frontend.compiler import (
     ARTIFACT_HASH_VERSION,
-    MockTensor,
     _canonical_json,
     default_aot_cache_dir,
+)
+from virtualgpu.frontend.gemm_layout import (
+    GemmLayout,
+    bind_arguments,
+    build_access_maps,
+    prepare_gemm_call,
+    resolve_layout,
+    scalar_arguments,
 )
 from virtualgpu.frontend.hivm import HivmSummary, parse_hivm_summary
 from virtualgpu.frontend.scalar_eval import evaluate_ttgir_cta_offsets
 from virtualgpu.frontend.ttgir import dtype_bits
 
-ASCEND_KERNEL_IR_CACHE_VERSION = "5"
+ASCEND_KERNEL_IR_CACHE_VERSION = "6"
 
 
-def _align_up(value: int, alignment: int = 256) -> int:
-    return ((value + alignment - 1) // alignment) * alignment
-
-
-def _build_ascend_gemm_call_args(
-    fn: Any,
-    *,
-    dtype: str,
-    M: int,
-    N: int,
-    K: int,
-    base_a: int,
-    base_b: int,
-    base_c: int,
-    strides_a: tuple[int, int] | None = None,
-    strides_b: tuple[int, int] | None = None,
-    strides_c: tuple[int, int] | None = None,
-) -> tuple[Any, ...]:
-    sa = strides_a if strides_a is not None else (K, 1)
-    sb = strides_b if strides_b is not None else (N, 1)
-    sc = strides_c if strides_c is not None else (N, 1)
-    value_by_name: dict[str, Any] = {
-        "A": MockTensor(dtype, ptr=base_a),
-        "B": MockTensor(dtype, ptr=base_b),
-        "C": MockTensor(dtype, ptr=base_c),
-        "a_ptr": MockTensor(dtype, ptr=base_a),
-        "b_ptr": MockTensor(dtype, ptr=base_b),
-        "c_ptr": MockTensor(dtype, ptr=base_c),
-        "M": M,
-        "N": N,
-        "K": K,
-        "stride_am": sa[0],
-        "stride_ak": sa[1],
-        "stride_bk": sb[0],
-        "stride_bn": sb[1],
-        "stride_cm": sc[0],
-        "stride_cn": sc[1],
-    }
-    return tuple(value_by_name[name] for name in fn.arg_names if name in value_by_name)
+def _runtime_arg_names(fn):
+    # The Ascend binder receives declared constexpr parameters separately in the config.
+    constexpr = {p.name for p in fn.params if p.is_constexpr}
+    return [name for name in fn.arg_names if name not in constexpr]
 
 
 def _recover_logical_tile_coords(
@@ -89,11 +62,9 @@ def _recover_logical_tile_coords(
     if fn is not None and ttir:
         param_int_values: list[int | None] = []
         runtime_int_args: dict[str, int] = {}
-        pos_iter = iter(call_args)
-        for arg_name in fn.arg_names:
+        for arg_name, val in zip(_runtime_arg_names(fn), call_args):
             if arg_name not in signature:
                 continue
-            val = next(pos_iter, None)
             if isinstance(val, int) and not isinstance(val, bool):
                 param_int_values.append(val)
                 runtime_int_args[arg_name] = val
@@ -176,8 +147,45 @@ def assemble_ascend_gemm_kernel_ir(
     signature: Mapping[str, str] = (),
     strides_a: tuple[int, int] | None = None,
     strides_b: tuple[int, int] | None = None,
+    strides_c: tuple[int, int] | None = None,
 ) -> dict[str, Any]:
     """Assemble a KernelIR v0.1 dict from Triton-Ascend compiled HIVM artifacts."""
+    if fn is None:
+        arguments = config
+    else:
+        bound = bind_arguments(fn, call_args, config, _runtime_arg_names(fn))
+        bound.apply_defaults()
+        arguments = bound.arguments
+    layout = resolve_layout(arguments, N, K, strides_a, strides_b, strides_c)
+    return _assemble_gemm_ir(
+        artifacts,
+        M=M,
+        N=N,
+        K=K,
+        config=config,
+        dtype=dtype,
+        acc_dtype=acc_dtype,
+        fn=fn,
+        call_args=call_args,
+        signature=signature,
+        layout=layout,
+    )
+
+
+def _assemble_gemm_ir(
+    artifacts: AscendCompiledArtifacts,
+    *,
+    M: int,
+    N: int,
+    K: int,
+    config: Mapping[str, Any],
+    dtype: str,
+    acc_dtype: str,
+    fn: Any | None,
+    call_args: tuple[Any, ...],
+    signature: Mapping[str, str],
+    layout: GemmLayout,
+) -> dict[str, Any]:
     summary: HivmSummary = parse_hivm_summary(
         artifacts.hivm_ir,
         requested_multibuffer=artifacts.requested_multibuffer,
@@ -196,11 +204,7 @@ def assemble_ascend_gemm_kernel_ir(
 
     elem_bits = dtype_bits(dtype)
     elem_bytes = elem_bits // 8
-    size_a = M * K * elem_bytes
-    size_b = K * N * elem_bytes
-    base_a = 0
-    base_b = _align_up(size_a)
-    base_c = _align_up(base_b + size_b)
+    base_a, base_b, base_c = layout.bases(M, N, K, elem_bytes)
 
     num_pid_m = math.ceil(M / block_m)
     num_pid_n = math.ceil(N / block_n)
@@ -208,8 +212,6 @@ def assemble_ascend_gemm_kernel_ir(
     logical_grid = (num_pid_m, num_pid_n, 1) if uses_2d_grid else (num_pid_m * num_pid_n, 1, 1)
     k_trips = math.ceil(K / block_k)
 
-    stride_am = strides_a[0] if strides_a is not None else K
-    stride_bk = strides_b[0] if strides_b is not None else N
     group_m_raw = config.get("GROUP_SIZE_M", config.get("GROUP_M"))
     group_m = int(group_m_raw) if group_m_raw is not None else None
 
@@ -223,8 +225,8 @@ def assemble_ascend_gemm_kernel_ir(
         N=N,
         block_m=block_m,
         block_n=block_n,
-        stride_am=stride_am,
-        stride_bk=stride_bk,
+        stride_am=layout.stride_am,
+        stride_bk=layout.stride_bk,
         group_size_m=group_m,
     )
 
@@ -256,78 +258,20 @@ def assemble_ascend_gemm_kernel_ir(
     tile_bytes_b = block_k * block_n * elem_bytes
     tile_bytes_c = block_m * block_n * elem_bytes
 
-    # Build strided_2d access maps in ordered_coords sequence.
-    stride_a_bytes = K * elem_bytes
-    stride_b_bytes = N * elem_bytes
-    stride_c_bytes = N * elem_bytes
-    step_a_bytes = block_k * elem_bytes
-    step_b_bytes = block_k * stride_b_bytes
-    k_masked = (K % block_k) != 0
-
-    entries_a: list[list[Any]] = []
-    entries_b: list[list[Any]] = []
-    entries_c: list[list[Any]] = []
-    for pid_m, pid_n in ordered_coords:
-        row_start = pid_m * block_m
-        col_start = pid_n * block_n
-        eff_m = max(0, min(block_m, M - row_start))
-        eff_n = max(0, min(block_n, N - col_start))
-        m_masked = eff_m < block_m
-        n_masked = eff_n < block_n
-        entries_a.append(
-            [
-                pid_m,
-                pid_n,
-                base_a + row_start * stride_a_bytes,
-                eff_m,
-                min(block_k, K) * elem_bytes,
-                stride_a_bytes,
-                step_a_bytes,
-                m_masked or k_masked,
-            ]
-        )
-        entries_b.append(
-            [
-                pid_m,
-                pid_n,
-                base_b + col_start * elem_bytes,
-                min(block_k, K),
-                eff_n * elem_bytes,
-                stride_b_bytes,
-                step_b_bytes,
-                n_masked or k_masked,
-            ]
-        )
-        entries_c.append(
-            [
-                pid_m,
-                pid_n,
-                base_c + row_start * stride_c_bytes + col_start * elem_bytes,
-                eff_m,
-                eff_n * elem_bytes,
-                stride_c_bytes,
-                0,
-                m_masked or n_masked,
-            ]
-        )
-
-    access_map: dict[str, dict[str, Any]] = {
-        "acc_A": {
-            "encoding": "strided_2d_per_outer_tile",
-            "sidecar_ref": None,
-            "entries": entries_a,
-        },
-        "acc_B": {
-            "encoding": "strided_2d_per_outer_tile",
-            "sidecar_ref": None,
-            "entries": entries_b,
-        },
-        "acc_C": {
-            "encoding": "strided_2d_per_outer_tile",
-            "sidecar_ref": None,
-            "entries": entries_c,
-        },
-    }
+    access_map = build_access_maps(
+        ordered_coords,
+        M=M,
+        N=N,
+        K=K,
+        block_m=block_m,
+        block_n=block_n,
+        block_k=block_k,
+        elem_bytes=elem_bytes,
+        layout=layout,
+        base_a=base_a,
+        base_b=base_b,
+        base_c=base_c,
+    )
 
     tensors: list[dict[str, Any]] = [
         {
@@ -335,7 +279,7 @@ def assemble_ascend_gemm_kernel_ir(
             "dtype": dtype,
             "element_bits": elem_bits,
             "shape": [M, K],
-            "strides": [K, 1],
+            "strides": [layout.stride_am, 1],
             "base_addr": base_a,
             "cache_policy": "default",
         },
@@ -344,7 +288,7 @@ def assemble_ascend_gemm_kernel_ir(
             "dtype": dtype,
             "element_bits": elem_bits,
             "shape": [K, N],
-            "strides": [N, 1],
+            "strides": [layout.stride_bk, 1],
             "base_addr": base_b,
             "cache_policy": "default",
         },
@@ -353,7 +297,7 @@ def assemble_ascend_gemm_kernel_ir(
             "dtype": dtype,
             "element_bits": elem_bits,
             "shape": [M, N],
-            "strides": [N, 1],
+            "strides": [layout.stride_cm, 1],
             "base_addr": base_c,
             "cache_policy": "streaming",
         },
@@ -582,27 +526,13 @@ def extract_ascend_gemm_kernel_ir(
     use_cache: bool = True,
 ) -> dict[str, Any]:
     """Compile a Triton GEMM kernel offline for Ascend NPU and emit KernelIR v0.1."""
-    elem_bytes = dtype_bits(dtype) // 8
-    base_a = 0x10000
-    base_b = _align_up(base_a + M * K * elem_bytes)
-    base_c = _align_up(base_b + K * N * elem_bytes)
-
-    if call_args is None:
-        call_args = _build_ascend_gemm_call_args(
-            fn,
-            dtype=dtype,
-            M=M,
-            N=N,
-            K=K,
-            base_a=base_a,
-            base_b=base_b,
-            base_c=base_c,
-            strides_a=strides_a,
-            strides_b=strides_b,
-            strides_c=strides_c,
-        )
-
-    signature, constants = _mock_signature_for_fn(fn, call_args, config)
+    names = _runtime_arg_names(fn)
+    named_args, layout = prepare_gemm_call(
+        fn, call_args, config, dtype, M, N, K, strides_a, strides_b, strides_c, runtime_names=names
+    )
+    call_args = tuple(named_args[name] for name in names)
+    compile_config = {**config, **{p.name: named_args[p.name] for p in fn.params if p.is_constexpr}}
+    signature, constants = _mock_signature_for_fn(fn, call_args, compile_config)
     num_stages = int(config.get("num_stages", 2))
     raw_mb = config.get("multibuffer")
     multibuffer = None if raw_mb is None else bool(raw_mb)
@@ -615,9 +545,16 @@ def extract_ascend_gemm_kernel_ir(
         "dtype": dtype,
         "acc_dtype": acc_dtype,
         "config": _canonical_json(dict(config)),
-        "src": hashlib.sha256(
-            (getattr(fn, "src", None) or getattr(fn, "__name__", repr(fn))).encode("utf-8")
-        ).hexdigest(),
+        "aot_key": _ascend_cache_key(
+            fn=fn,
+            signature=signature,
+            constants=constants,
+            target_arch=target_arch,
+            num_stages=num_stages,
+            multibuffer=multibuffer,
+        ),
+        "row_strides": layout,
+        "runtime_integers": scalar_arguments(names, call_args),
     }
     ir_key = hashlib.sha256(
         json.dumps(ir_key_payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
@@ -639,7 +576,7 @@ def extract_ascend_gemm_kernel_ir(
         cache_dir=cache_root,
         use_cache=use_cache,
     )
-    ir_dict = assemble_ascend_gemm_kernel_ir(
+    ir_dict = _assemble_gemm_ir(
         artifacts,
         M=M,
         N=N,
@@ -650,8 +587,7 @@ def extract_ascend_gemm_kernel_ir(
         fn=fn,
         call_args=call_args,
         signature=signature,
-        strides_a=strides_a,
-        strides_b=strides_b,
+        layout=layout,
     )
     if use_cache:
         try:

@@ -72,6 +72,7 @@ SOURCES = (
     "python/virtualgpu/frontend/__init__.py",
     "python/virtualgpu/frontend/ascend_compiler.py",
     "python/virtualgpu/frontend/compiler.py",
+    "python/virtualgpu/frontend/gemm_layout.py",
     "python/virtualgpu/frontend/hivm.py",
     "python/virtualgpu/frontend/scalar_eval.py",
     "python/virtualgpu/frontend/triton_ascend_attention.py",

@@ -11,6 +11,7 @@ from typing import Any
 
 from virtualgpu.frontend.ascend_compiler import (
     AscendCompiledArtifacts,
+    _ascend_cache_key,
     _mock_signature_for_fn,
     canonical_ascend_arch,
     compile_triton_ascend_aot,
@@ -702,9 +703,14 @@ def extract_ascend_attention_kernel_ir(
         "dtype": dtype,
         "acc_dtype": acc_dtype,
         "config": _canonical_json(dict(config)),
-        "src": hashlib.sha256(
-            (getattr(fn, "src", None) or getattr(fn, "__name__", repr(fn))).encode("utf-8")
-        ).hexdigest(),
+        "aot_key": _ascend_cache_key(
+            fn=fn,
+            signature=signature,
+            constants=constants,
+            target_arch=target_arch,
+            num_stages=num_stages,
+            multibuffer=multibuffer,
+        ),
     }
     ir_key = hashlib.sha256(
         json.dumps(ir_key_payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
