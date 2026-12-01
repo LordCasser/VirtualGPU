@@ -422,8 +422,6 @@ def _compute_aot_cache_key(
     assembler_version: str,
 ) -> str:
     """Compute a deterministic cache key from source, signature, config, target, and versions."""
-    src_text = getattr(fn, "src", None) or getattr(fn, "__name__", repr(fn))
-    source_sha = hashlib.sha256(src_text.encode("utf-8")).hexdigest()
     # Keep only codegen-relevant options so transient paths/objects do not bust cache.
     opt_keys = (
         "num_warps",
@@ -439,9 +437,9 @@ def _compute_aot_cache_key(
     )
     filtered_opts = {k: options.get(k) for k in opt_keys if k in options}
     payload = {
-        "cache_format": "1",
+        "cache_format": "2",
         "artifact_hash_version": ARTIFACT_HASH_VERSION,
-        "source_sha256": source_sha,
+        "jit_cache_key": fn.cache_key,
         "signature": _canonical_json(signature),
         "constexprs": _canonical_json(constexprs),
         "attrs": _canonical_json(attrs or {}),
@@ -700,17 +698,21 @@ def compile_triton_aot_batch(
 
         cache_key: str | None = None
         if use_cache:
-            cache_key = _compute_aot_cache_key(
-                fn=fn,
-                signature=spec["signature"],
-                constexprs=spec["constexprs"],
-                attrs=spec.get("attrs"),
-                options=compile_options,
-                target_arch=f"sm_{arch_num}",
-                warp_size=warp_size,
-                triton_version=triton.__version__,
-                assembler_version=assembler_ver,
-            )
+            try:
+                cache_key = _compute_aot_cache_key(
+                    fn=fn,
+                    signature=spec["signature"],
+                    constexprs=spec["constexprs"],
+                    attrs=spec.get("attrs"),
+                    options=compile_options,
+                    target_arch=f"sm_{arch_num}",
+                    warp_size=warp_size,
+                    triton_version=triton.__version__,
+                    assembler_version=assembler_ver,
+                )
+            except Exception as exc:
+                results[idx] = exc
+                continue
             if cache_key in _MEMORY_CACHE:
                 results[idx] = _MEMORY_CACHE[cache_key]
                 continue

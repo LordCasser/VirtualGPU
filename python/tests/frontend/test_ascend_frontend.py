@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+import pytest
 from virtualgpu.frontend.ascend_compiler import (
     AscendCompiledArtifacts,
     bishengir_target_arch,
@@ -376,3 +377,95 @@ def test_parse_hivm_constexpr_fractal_nz_and_aic_vbrc() -> None:
     assert len(s.mma_ops) == 1
     assert s.mma_ops[0].tile_mnk == (128, 64, 32)
     assert s.mma_ops[0].count == (128 // 16) * (64 // 16) * (32 // 16)
+
+
+def test_ascend_gemm_ir_cache_uses_layout_and_jit_identity(tmp_path, monkeypatch):
+    import inspect
+    import sys
+    from types import SimpleNamespace
+
+    import virtualgpu.frontend.triton_ascend_gemm as gemm
+
+    # Exercise the public extractor on CPU using the captured HIVM fixture at the compiler boundary.
+    monkeypatch.setitem(sys.modules, "triton", SimpleNamespace(__version__="fixture"))
+    compiled = []
+
+    def compile_fixture(fn, **kwargs):
+        compiled.append(fn.cache_key)
+        return AscendCompiledArtifacts(
+            kernel_name=fn.cache_key,
+            target_arch=kwargs["target_arch"],
+            triton_version="fixture",
+            ttir="",
+            ttadapter="",
+            hivm_ir=SAMPLE_HIVM_GEMM_DOUBLE_BUF,
+            ttir_sha256="0" * 64,
+            hivm_sha256=hash_hivm(SAMPLE_HIVM_GEMM_DOUBLE_BUF),
+            mix_mode="mix",
+            workspace_size=0,
+            bs_task_type=20,
+            requested_num_stages=2,
+            requested_multibuffer=True,
+        )
+
+    monkeypatch.setattr(gemm, "compile_triton_ascend_aot", compile_fixture)
+    names = [
+        "a_ptr",
+        "b_ptr",
+        "c_ptr",
+        "M",
+        "N",
+        "K",
+        "stride_am",
+        "stride_ak",
+        "stride_bk",
+        "stride_bn",
+        "stride_cm",
+        "stride_cn",
+    ]
+    fn = SimpleNamespace(
+        arg_names=names,
+        params=[],
+        cache_key="helper-A",
+        signature=inspect.Signature(
+            [inspect.Parameter(n, inspect.Parameter.POSITIONAL_OR_KEYWORD) for n in names]
+        ),
+    )
+    config = {"BLOCK_M": 128, "BLOCK_N": 128, "BLOCK_K": 64, "num_stages": 2}
+    kwargs = dict(M=256, N=256, K=128, cache_dir=tmp_path)
+    dense = gemm.extract_ascend_gemm_kernel_ir(fn, config=config, **kwargs)
+    layout = dict(strides_a=(160, 1), strides_b=(288, 1), strides_c=(320, 1))
+    padded = gemm.extract_ascend_gemm_kernel_ir(fn, config=config, **layout, **kwargs)
+    assert padded["access_map"] != dense["access_map"]
+    assert [t["strides"] for t in padded["tensors"]] == [[160, 1], [288, 1], [320, 1]]
+    for acc, leading in zip(("acc_A", "acc_B", "acc_C"), (160, 288, 320)):
+        assert all(entry[5] == leading * 2 for entry in padded["access_map"][acc]["entries"])
+    ((ir, text),) = gemm.extract_ascend_gemm_kernel_ir_batch(
+        fn, configs=[config], **layout, **kwargs
+    )
+    assert ir == padded == json.loads(text)
+    assert compiled == ["helper-A", "helper-A"]
+    fn.cache_key = "helper-B"
+    assert (
+        gemm.extract_ascend_gemm_kernel_ir(fn, config=config, **kwargs)["metadata"]["kernel_name"]
+        == "helper-B"
+    )
+    # Move the leading strides into the constexpr config/defaults and omit them from runtime args.
+    row_params = {"stride_am": 160, "stride_bk": 288, "stride_cm": 320}
+    fn.params = [SimpleNamespace(name=n, is_constexpr=n in row_params) for n in names]
+    fn.signature = inspect.Signature(
+        [
+            inspect.Parameter(
+                n,
+                inspect.Parameter.KEYWORD_ONLY,
+                default=row_params.get(n, inspect.Parameter.empty),
+            )
+            for n in names
+        ]
+    )
+    variants = [config, dict(config, stride_am=192, stride_bk=320, stride_cm=352)]
+    results = gemm.extract_ascend_gemm_kernel_ir_batch(fn, configs=variants, **kwargs)
+    for (ir, _), rows in zip(results, [(160, 288, 320), (192, 320, 352)]):
+        assert [t["strides"][0] for t in ir["tensors"]] == list(rows)
+    with pytest.raises(ValueError, match="unsupported GEMM layout for C"):
+        gemm.extract_ascend_gemm_kernel_ir(fn, config=config, strides_c=(1, 256), **kwargs)

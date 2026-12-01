@@ -36,6 +36,12 @@ Output conforms directly to `KernelIR` v0.1 in `kernel-ir.md`:
 | `diagnostics` | Soft confidence-lowering flags where simulation still runs (e.g., `ptxas_only_spill`, `unpipelined_fallback`) |
 | `unsupported_features` | Hard-stop flags causing the simulator to return `unsupported` rather than guess (e.g., `atomic_work_stealing`, `cluster_smem`, `data_dependent_address`) |
 
+GEMM extraction on NVIDIA and Ascend models row-major operands with unit column stride. Each row may have padding. For example, an FP16 A matrix with 32 columns and strides `(48, 1)` advances 96 bytes per row. The access map and tensor metadata use the same leading stride, and each virtual tensor starts beyond the preceding tensor's physical span. Transposed, overlapping, reversed and broadcast layouts are reported as unsupported.
+
+For each candidate the extractor binds its runtime arguments, config and function defaults, then reads the kernel's `stride_am`, `stride_ak`, `stride_bk`, `stride_bn`, `stride_cm` and `stride_cn` values. When the kernel uses custom parameter names, pass the layout as `strides_a`, `strides_b` and `strides_c` alongside `call_args`. A synthetic launch uses the requested GEMM shape and creates mock pointers. It assumes dense storage when no stride is specified. If explicit layout metadata and a supplied kernel argument describe the same stride, they must agree.
+
+The AOT cache follows Triton's JIT dependency key, including called JIT helpers. The GEMM IR cache also includes the operand layout and the integer arguments used to recover CTA order. Calls with the same compiled PTX can therefore have different access maps.
+
 ## 3. Key Decisions and Trade-offs
 
 ### D1. AOT Compilation Pipeline: `triton.compile` + Direct `ptxas --verbose`

@@ -14,7 +14,6 @@ from typing import Any
 from virtualgpu.frontend.compiler import (
     ARTIFACT_HASH_VERSION,
     CompiledArtifacts,
-    MockTensor,
     _canonical_json,
     _compute_aot_cache_key,
     compile_triton_aot,
@@ -25,10 +24,16 @@ from virtualgpu.frontend.compiler import (
     parse_arch_number,
     specialize_triton_call,
 )
+from virtualgpu.frontend.gemm_layout import (
+    GemmLayout,
+    build_access_maps,
+    prepare_gemm_call,
+    scalar_arguments,
+)
 from virtualgpu.frontend.scalar_eval import evaluate_ttgir_cta_offsets
 from virtualgpu.frontend.ttgir import dtype_bits, parse_ttgir_summary
 
-KERNEL_IR_CACHE_VERSION = "5"
+KERNEL_IR_CACHE_VERSION = "6"
 _IR_MEMORY_CACHE: dict[str, tuple[dict[str, Any], str]] = {}
 
 
@@ -50,8 +55,8 @@ def _compute_ir_cache_key(
     K: int,
     dtype: str,
     acc_dtype: str,
-    stride_am: int,
-    stride_bk: int,
+    layout: GemmLayout,
+    call_args: tuple[Any, ...],
     config: dict[str, Any],
     triton_version: str,
     assembler_version: str,
@@ -73,7 +78,8 @@ def _compute_ir_cache_key(
         "shape": [M, N, K],
         "dtype": dtype,
         "acc_dtype": acc_dtype,
-        "strides": [stride_am, stride_bk],
+        "row_strides": layout,
+        "runtime_integers": scalar_arguments(fn.arg_names, call_args),
         "config": _canonical_json(config),
     }
     encoded = json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
@@ -113,147 +119,6 @@ def _store_ir_cache(ir_key: str, ir_dict: dict[str, Any], cache_dir: str | Path 
     except OSError:
         pass
     return ir_text
-
-
-def _align_up(value: int, alignment: int = 256) -> int:
-    return ((value + alignment - 1) // alignment) * alignment
-
-
-def _build_gemm_call_args(
-    fn: Any,
-    *,
-    dtype: str,
-    M: int,
-    N: int,
-    K: int,
-    base_a: int,
-    base_b: int,
-    base_c: int,
-    strides_a: tuple[int, int] | None = None,
-    strides_b: tuple[int, int] | None = None,
-    strides_c: tuple[int, int] | None = None,
-) -> tuple[Any, ...]:
-    """Construct positional runtime arguments matching a real GEMM launch."""
-    sa = strides_a if strides_a is not None else (K, 1)
-    sb = strides_b if strides_b is not None else (N, 1)
-    sc = strides_c if strides_c is not None else (N, 1)
-
-    value_by_name: dict[str, Any] = {
-        "a_ptr": MockTensor(dtype, ptr=base_a),
-        "b_ptr": MockTensor(dtype, ptr=base_b),
-        "c_ptr": MockTensor(dtype, ptr=base_c),
-        "M": M,
-        "N": N,
-        "K": K,
-        "stride_am": sa[0],
-        "stride_ak": sa[1],
-        "stride_bk": sb[0],
-        "stride_bn": sb[1],
-        "stride_cm": sc[0],
-        "stride_cn": sc[1],
-    }
-
-    positional: list[Any] = []
-    for name in fn.arg_names:
-        if name in value_by_name:
-            positional.append(value_by_name[name])
-    return tuple(positional)
-
-
-def _build_access_maps_from_coords(
-    cta_tile_coords: list[tuple[int, int]],
-    *,
-    M: int,
-    N: int,
-    K: int,
-    block_m: int,
-    block_n: int,
-    block_k: int,
-    elem_bytes: int,
-    base_a: int,
-    base_b: int,
-    base_c: int,
-) -> dict[str, dict[str, Any]]:
-    """Build strided_2d_per_outer_tile access_map entries for a given CTA tile sequence."""
-    entries_a: list[list[Any]] = []
-    entries_b: list[list[Any]] = []
-    entries_c: list[list[Any]] = []
-
-    stride_a_bytes = K * elem_bytes
-    stride_b_bytes = N * elem_bytes
-    stride_c_bytes = N * elem_bytes
-
-    step_a_bytes = block_k * elem_bytes
-    step_b_bytes = block_k * stride_b_bytes
-    k_masked = (K % block_k) != 0
-
-    for pid_m, pid_n in cta_tile_coords:
-        row_start = pid_m * block_m
-        col_start = pid_n * block_n
-        eff_m = max(0, min(block_m, M - row_start))
-        eff_n = max(0, min(block_n, N - col_start))
-        m_masked = eff_m < block_m
-        n_masked = eff_n < block_n
-
-        # A tile: [eff_m, block_k] stepping along K
-        entries_a.append(
-            [
-                pid_m,
-                pid_n,
-                base_a + row_start * stride_a_bytes,
-                eff_m,
-                min(block_k, K) * elem_bytes,
-                stride_a_bytes,
-                step_a_bytes,
-                m_masked or k_masked,
-            ]
-        )
-
-        # B tile: [block_k, eff_n] stepping along K
-        entries_b.append(
-            [
-                pid_m,
-                pid_n,
-                base_b + col_start * elem_bytes,
-                min(block_k, K),
-                eff_n * elem_bytes,
-                stride_b_bytes,
-                step_b_bytes,
-                n_masked or k_masked,
-            ]
-        )
-
-        # C tile: [eff_m, eff_n] epilogue store (no K step)
-        entries_c.append(
-            [
-                pid_m,
-                pid_n,
-                base_c + row_start * stride_c_bytes + col_start * elem_bytes,
-                eff_m,
-                eff_n * elem_bytes,
-                stride_c_bytes,
-                0,
-                m_masked or n_masked,
-            ]
-        )
-
-    return {
-        "acc_A": {
-            "encoding": "strided_2d_per_outer_tile",
-            "sidecar_ref": None,
-            "entries": entries_a,
-        },
-        "acc_B": {
-            "encoding": "strided_2d_per_outer_tile",
-            "sidecar_ref": None,
-            "entries": entries_b,
-        },
-        "acc_C": {
-            "encoding": "strided_2d_per_outer_tile",
-            "sidecar_ref": None,
-            "entries": entries_c,
-        },
-    }
 
 
 def _recover_cta_tile_coords(
@@ -341,8 +206,7 @@ def _assemble_gemm_kernel_ir(
     dtype: str,
     call_args: tuple[Any, ...],
     signature: dict[str, str],
-    strides_a: tuple[int, int] | None,
-    strides_b: tuple[int, int] | None,
+    layout: GemmLayout,
 ) -> dict[str, Any]:
     block_m = int(config.get("BLOCK_SIZE_M", config.get("BLOCK_M", config.get("BM", 128))))
     block_n = int(config.get("BLOCK_SIZE_N", config.get("BLOCK_N", config.get("BN", 128))))
@@ -351,11 +215,7 @@ def _assemble_gemm_kernel_ir(
 
     elem_bits = dtype_bits(dtype)
     elem_bytes = elem_bits // 8
-    size_a = M * K * elem_bytes
-    size_b = K * N * elem_bytes
-    base_a = 0
-    base_b = _align_up(size_a)
-    base_c = _align_up(base_b + size_b)
+    base_a, base_b, base_c = layout.bases(M, N, K, elem_bytes)
 
     summary = parse_ttgir_summary(
         ttgir=artifacts.ttgir,
@@ -375,9 +235,6 @@ def _assemble_gemm_kernel_ir(
     grid = (num_pid_m, num_pid_n, 1) if uses_2d_grid else (num_pid_m * num_pid_n, 1, 1)
     k_trips = math.ceil(K / block_k)
 
-    stride_am = strides_a[0] if strides_a is not None else K
-    stride_bk = strides_b[0] if strides_b is not None else N
-
     cta_tile_coords, used_linear_fallback, data_dependent, has_nested_loop = (
         _recover_cta_tile_coords(
             artifacts.ttgir,
@@ -390,8 +247,8 @@ def _assemble_gemm_kernel_ir(
             K=K,
             block_m=block_m,
             block_n=block_n,
-            stride_am=stride_am,
-            stride_bk=stride_bk,
+            stride_am=layout.stride_am,
+            stride_bk=layout.stride_bk,
         )
     )
     if has_nested_loop:
@@ -512,7 +369,7 @@ def _assemble_gemm_kernel_ir(
         },
     ]
 
-    access_map = _build_access_maps_from_coords(
+    access_map = build_access_maps(
         cta_tile_coords,
         M=M,
         N=N,
@@ -521,6 +378,7 @@ def _assemble_gemm_kernel_ir(
         block_n=block_n,
         block_k=block_k,
         elem_bytes=elem_bytes,
+        layout=layout,
         base_a=base_a,
         base_b=base_b,
         base_c=base_c,
@@ -570,7 +428,7 @@ def _assemble_gemm_kernel_ir(
                 "dtype": dtype,
                 "element_bits": elem_bits,
                 "shape": [M, K],
-                "strides": [K, 1],
+                "strides": [layout.stride_am, 1],
                 "base_addr": base_a,
                 "cache_policy": "default",
             },
@@ -579,7 +437,7 @@ def _assemble_gemm_kernel_ir(
                 "dtype": dtype,
                 "element_bits": elem_bits,
                 "shape": [K, N],
-                "strides": [N, 1],
+                "strides": [layout.stride_bk, 1],
                 "base_addr": base_b,
                 "cache_policy": "default",
             },
@@ -588,7 +446,7 @@ def _assemble_gemm_kernel_ir(
                 "dtype": dtype,
                 "element_bits": elem_bits,
                 "shape": [M, N],
-                "strides": [N, 1],
+                "strides": [layout.stride_cm, 1],
                 "base_addr": base_c,
                 "cache_policy": "streaming",
             },
@@ -616,6 +474,46 @@ def _assemble_gemm_kernel_ir(
         "diagnostics": diagnostics,
         "unsupported_features": unsupported_features,
     }
+
+
+def _specialize_gemm(
+    fn,
+    call_args,
+    config,
+    target_arch,
+    dtype,
+    M,
+    N,
+    K,
+    strides_a,
+    strides_b,
+    strides_c,
+    enable_fp_fusion,
+    ptr_offset_a=0x10000,
+    ptr_offset_b=None,
+    ptr_offset_c=None,
+):
+    named_args, layout = prepare_gemm_call(
+        fn,
+        call_args,
+        config,
+        dtype,
+        M,
+        N,
+        K,
+        strides_a,
+        strides_b,
+        strides_c,
+        ptr_offset_a,
+        ptr_offset_b,
+        ptr_offset_c,
+    )
+    kwargs = {**config, **named_args}
+    kwargs.setdefault("enable_fp_fusion", enable_fp_fusion)
+    spec = specialize_triton_call(fn, target_arch, (), kwargs, enable_fp_fusion=enable_fp_fusion)
+    # Preserve declaration order for the TTGIR scalar evaluator, including slots specialized away.
+    ordered = tuple(named_args.get(name) for name in fn.arg_names)
+    return ordered, layout, spec
 
 
 def extract_gemm_kernel_ir(
@@ -668,42 +566,26 @@ def extract_gemm_kernel_ir(
 
     num_warps = int(config.get("num_warps", 4))
     num_stages = int(config.get("num_stages", 3))
-    elem_bytes = dtype_bits(dtype) // 8
-    size_a = M * K * elem_bytes
-    size_b = K * N * elem_bytes
-
-    sim_ptr_a = ptr_offset_a
-    sim_ptr_b = ptr_offset_b if ptr_offset_b is not None else _align_up(sim_ptr_a + size_a)
-    sim_ptr_c = ptr_offset_c if ptr_offset_c is not None else _align_up(sim_ptr_b + size_b)
-
-    if call_args is None:
-        call_args = _build_gemm_call_args(
-            fn,
-            dtype=dtype,
-            M=M,
-            N=N,
-            K=K,
-            base_a=sim_ptr_a,
-            base_b=sim_ptr_b,
-            base_c=sim_ptr_c,
-            strides_a=strides_a,
-            strides_b=strides_b,
-            strides_c=strides_c,
-        )
-
-    call_kwargs = dict(config)
-    call_kwargs.setdefault("enable_fp_fusion", enable_fp_fusion)
-    options_dict, signature, constexprs, attrs = specialize_triton_call(
-        fn=fn,
-        target_arch=target_arch,
-        args=call_args,
-        kwargs=call_kwargs,
-        enable_fp_fusion=enable_fp_fusion,
+    call_args, layout, spec = _specialize_gemm(
+        fn,
+        call_args,
+        config,
+        target_arch,
+        dtype,
+        M,
+        N,
+        K,
+        strides_a,
+        strides_b,
+        strides_c,
+        enable_fp_fusion,
+        ptr_offset_a,
+        ptr_offset_b,
+        ptr_offset_c,
     )
+    options_dict, signature, constexprs, attrs = spec
 
     arch_num = parse_arch_number(target_arch)
-    stride_am = strides_a[0] if strides_a is not None else K
-    stride_bk = strides_b[0] if strides_b is not None else N
 
     ir_key: str | None = None
     if use_cache:
@@ -721,8 +603,8 @@ def extract_gemm_kernel_ir(
             K=K,
             dtype=dtype,
             acc_dtype=acc_dtype,
-            stride_am=stride_am,
-            stride_bk=stride_bk,
+            layout=layout,
+            call_args=call_args,
             config=config,
             triton_version=triton.__version__,
             assembler_version=assembler_ver,
@@ -755,8 +637,7 @@ def extract_gemm_kernel_ir(
         dtype=dtype,
         call_args=call_args,
         signature=signature,
-        strides_a=strides_a,
-        strides_b=strides_b,
+        layout=layout,
     )
     if use_cache and ir_key is not None:
         _store_ir_cache(ir_key, ir_dict, cache_dir)
@@ -807,81 +688,63 @@ def extract_gemm_kernel_ir_batch(
 
     import triton
 
-    elem_bytes = dtype_bits(dtype) // 8
-    size_a = M * K * elem_bytes
-    size_b = K * N * elem_bytes
-    if call_args is None:
-        sim_ptr_a = 0x10000
-        sim_ptr_b = _align_up(sim_ptr_a + size_a)
-        sim_ptr_c = _align_up(sim_ptr_b + size_b)
-        call_args = _build_gemm_call_args(
-            fn,
-            dtype=dtype,
-            M=M,
-            N=N,
-            K=K,
-            base_a=sim_ptr_a,
-            base_b=sim_ptr_b,
-            base_c=sim_ptr_c,
-            strides_a=strides_a,
-            strides_b=strides_b,
-            strides_c=strides_c,
-        )
-
     arch_num = parse_arch_number(target_arch)
     _, ptxas_path = find_bundled_ptxas(arch_num)
     assembler_ver = get_ptxas_version(ptxas_path)
-    stride_am = strides_a[0] if strides_a is not None else K
-    stride_bk = strides_b[0] if strides_b is not None else N
 
     results: list[tuple[dict[str, Any], str] | Exception | None] = [None] * len(configs)
     pending_indices: list[int] = []
     pending_specs: list[dict[str, Any]] = []
     pending_keys: list[str | None] = []
-    pending_sigs: list[dict[str, str]] = []
+    pending_geometry: list[tuple[tuple[Any, ...], GemmLayout, dict[str, str]]] = []
 
     for idx, cfg in enumerate(configs):
         num_warps = int(cfg.get("num_warps", 4))
         num_stages = int(cfg.get("num_stages", 3))
-        call_kwargs = dict(cfg)
-        call_kwargs.setdefault("enable_fp_fusion", enable_fp_fusion)
         try:
-            options_dict, signature, constexprs, attrs = specialize_triton_call(
-                fn=fn,
-                target_arch=target_arch,
-                args=call_args,
-                kwargs=call_kwargs,
-                enable_fp_fusion=enable_fp_fusion,
+            ordered_args, layout, spec = _specialize_gemm(
+                fn,
+                call_args,
+                cfg,
+                target_arch,
+                dtype,
+                M,
+                N,
+                K,
+                strides_a,
+                strides_b,
+                strides_c,
+                enable_fp_fusion,
             )
+            options_dict, signature, constexprs, attrs = spec
+            ir_key: str | None = None
+            if use_cache:
+                ir_key = _compute_ir_cache_key(
+                    fn=fn,
+                    signature=signature,
+                    constexprs=constexprs,
+                    attrs=attrs,
+                    options=options_dict,
+                    target_arch=f"sm_{arch_num}",
+                    M=M,
+                    N=N,
+                    K=K,
+                    dtype=dtype,
+                    acc_dtype=acc_dtype,
+                    layout=layout,
+                    call_args=ordered_args,
+                    config=cfg,
+                    triton_version=triton.__version__,
+                    assembler_version=assembler_ver,
+                )
+                cached = _load_ir_cache(ir_key, cache_dir)
+                if cached is not None:
+                    results[idx] = cached
+                    continue
+
         except Exception as exc:
             results[idx] = exc
             continue
-
-        ir_key: str | None = None
-        if use_cache:
-            ir_key = _compute_ir_cache_key(
-                fn=fn,
-                signature=signature,
-                constexprs=constexprs,
-                attrs=attrs,
-                options=options_dict,
-                target_arch=f"sm_{arch_num}",
-                M=M,
-                N=N,
-                K=K,
-                dtype=dtype,
-                acc_dtype=acc_dtype,
-                stride_am=stride_am,
-                stride_bk=stride_bk,
-                config=cfg,
-                triton_version=triton.__version__,
-                assembler_version=assembler_ver,
-            )
-            cached = _load_ir_cache(ir_key, cache_dir)
-            if cached is not None:
-                results[idx] = cached
-                continue
-
         pending_indices.append(idx)
         pending_specs.append(
             {
@@ -894,7 +757,7 @@ def extract_gemm_kernel_ir_batch(
             }
         )
         pending_keys.append(ir_key)
-        pending_sigs.append(signature)
+        pending_geometry.append((ordered_args, layout, signature))
 
     if pending_specs:
         compiled_list = compile_triton_aot_batch(
@@ -911,6 +774,7 @@ def extract_gemm_kernel_ir_batch(
             if isinstance(art_or_err, Exception):
                 results[idx] = art_or_err
                 continue
+            ordered_args, layout, signature = pending_geometry[pos]
             try:
                 ir_dict = _assemble_gemm_kernel_ir(
                     fn,
@@ -920,10 +784,9 @@ def extract_gemm_kernel_ir_batch(
                     K=K,
                     config=configs[idx],
                     dtype=dtype,
-                    call_args=call_args,
-                    signature=pending_sigs[pos],
-                    strides_a=strides_a,
-                    strides_b=strides_b,
+                    call_args=ordered_args,
+                    signature=signature,
+                    layout=layout,
                 )
                 ir_key = pending_keys[pos]
                 if use_cache and ir_key is not None:
