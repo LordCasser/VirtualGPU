@@ -1051,3 +1051,240 @@ def test_mock_tensor_dtype_singleton_survives_gc_and_mixed_specialization() -> N
         del args
         if i % 3 == 0:
             gc.collect()
+
+
+def _kernel_from_file(path: Path, source: str):
+    path.write_text("import triton\nimport triton.language as tl\n" + source, encoding="utf-8")
+    spec = importlib.util.spec_from_file_location(path.stem, path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module._matmul_kernel
+
+
+_LAYOUT_CONFIG = {
+    "BLOCK_SIZE_M": 32,
+    "BLOCK_SIZE_N": 32,
+    "BLOCK_SIZE_K": 16,
+    "GROUP_SIZE_M": 2,
+    "num_warps": 4,
+    "num_stages": 1,
+}
+
+
+def _layout_args(lda=32, ldb=64, ldc=64):
+    return (
+        MockTensor("f16"),
+        MockTensor("f16", 0x20000),
+        MockTensor("f16", 0x30000),
+        64,
+        64,
+        32,
+        lda,
+        1,
+        ldb,
+        1,
+        ldc,
+        1,
+    )
+
+
+def test_aot_and_ir_caches_follow_kernel_dependencies(tmp_path):
+    from virtualgpu.frontend.compiler import _MEMORY_CACHE
+    from virtualgpu.frontend.triton_gemm import _IR_MEMORY_CACHE
+
+    kwargs = dict(M=64, N=64, K=32, target_arch="sm_89", config=_LAYOUT_CONFIG, cache_dir=tmp_path)
+    body = _matmul_kernel.src.replace(
+        "accumulator.to(tl.float16)", "helper(accumulator).to(tl.float16)"
+    )
+    hashes = []
+    for i, (operator, value) in enumerate((("+", 2), ("*", 2), ("+", 4), ("+", 2))):
+        fn = _kernel_from_file(
+            tmp_path / f"variant{i}.py",
+            f"SCALE = tl.constexpr({value})\n@triton.jit\ndef helper(x):\n    return x {operator} SCALE\n@triton.jit\n{body}",
+        )
+        _MEMORY_CACHE.clear()
+        _IR_MEMORY_CACHE.clear()
+        cold = extract_gemm_kernel_ir(fn, **kwargs, use_cache=False)
+        assert extract_gemm_kernel_ir(fn, **kwargs) == cold
+        opts, sig, constants, attrs = specialize_triton_call(
+            fn, "sm_89", _layout_args(), _LAYOUT_CONFIG
+        )
+        _MEMORY_CACHE.clear()
+        aot = compile_triton_aot(
+            fn, sig, constants, "sm_89", 4, 1, attrs=attrs, options=opts, cache_dir=tmp_path
+        )
+        hashes.append(cold["metadata"]["toolchain"]["ptx_sha256"])
+        assert aot.ptx_sha256 == hashes[-1]
+    assert len(set(hashes[:3])) == 3
+    assert hashes[0] == hashes[3]
+
+
+def test_gemm_padded_storage_single_batch_and_cache(tmp_path):
+    from virtualgpu.frontend.triton_gemm import extract_gemm_kernel_ir_batch
+
+    kwargs = dict(M=64, N=64, K=32, target_arch="sm_89", cache_dir=tmp_path)
+    dense = extract_gemm_kernel_ir(_matmul_kernel, config=_LAYOUT_CONFIG, **kwargs)
+    layouts = dict(strides_a=(48, 1), strides_b=(80, 1), strides_c=(96, 1))
+    padded = extract_gemm_kernel_ir(
+        _matmul_kernel, config=_LAYOUT_CONFIG, use_cache=False, **layouts, **kwargs
+    )
+    assert [t["strides"] for t in padded["tensors"]] == [[48, 1], [80, 1], [96, 1]]
+    assert [t["base_addr"] for t in padded["tensors"]] == [0, 6144, 11264]
+    for label, leading, start in (("A", 48, 0), ("B", 80, 6144), ("C", 96, 11264)):
+        for m, n, addr, _rows, _width, row_stride, step, _masked in padded["access_map"][
+            f"acc_{label}"
+        ]["entries"]:
+            expected = {"A": m * 32 * leading, "B": n * 32, "C": m * 32 * leading + n * 32}[label]
+            assert addr == start + 2 * expected
+            assert row_stride == 2 * leading
+            assert step == {"A": 32, "B": 32 * leading, "C": 0}[label]
+    assert dense["access_map"] != padded["access_map"]
+    assert padded == extract_gemm_kernel_ir(
+        _matmul_kernel, config=_LAYOUT_CONFIG, call_args=_layout_args(48, 80, 96), **kwargs
+    )
+    ((ir, ir_text),) = extract_gemm_kernel_ir_batch(
+        _matmul_kernel, configs=[_LAYOUT_CONFIG], **layouts, **kwargs
+    )
+    assert ir == json.loads(ir_text) == padded
+    for invalid in ((1, 32), (0, 1), (-1, 1), (63, 1)):
+        with pytest.raises(ValueError, match="unsupported GEMM layout for B"):
+            extract_gemm_kernel_ir(
+                _matmul_kernel, config=_LAYOUT_CONFIG, strides_b=invalid, **kwargs
+            )
+        (error,) = extract_gemm_kernel_ir_batch(
+            _matmul_kernel, configs=[_LAYOUT_CONFIG], strides_b=invalid, **kwargs
+        )
+        assert isinstance(error, ValueError)
+    with pytest.raises(ValueError, match="disagree"):
+        extract_gemm_kernel_ir(
+            _matmul_kernel, config=_LAYOUT_CONFIG, call_args=_layout_args(), **layouts, **kwargs
+        )
+
+
+def test_gemm_ir_cache_tracks_other_cta_geometry_arguments(tmp_path):
+    from virtualgpu.frontend.triton_gemm import extract_gemm_kernel_ir_batch
+
+    body = _matmul_kernel.src.replace("stride_cn,", "stride_cn,\n    rotate,", 1)
+    body = body.replace("pid = tl.program_id(axis=0)", "pid = (tl.program_id(axis=0) + rotate) % 4")
+    fn = _kernel_from_file(tmp_path / "rotated.py", "@triton.jit\n" + body)
+    kwargs = dict(M=64, N=64, K=32, target_arch="sm_89", config=_LAYOUT_CONFIG, cache_dir=tmp_path)
+    irs = []
+    for rotation in (2, 3):
+        args = (*_layout_args(), rotation)
+        cold = extract_gemm_kernel_ir(fn, call_args=args, use_cache=False, **kwargs)
+        assert extract_gemm_kernel_ir(fn, call_args=args, **kwargs) == cold
+        batch_kwargs = {k: v for k, v in kwargs.items() if k != "config"}
+        ((ir, _),) = extract_gemm_kernel_ir_batch(
+            fn, configs=[_LAYOUT_CONFIG], call_args=args, **batch_kwargs
+        )
+        assert ir == cold
+        irs.append(ir)
+    assert (
+        irs[0]["metadata"]["toolchain"]["ptx_sha256"]
+        == irs[1]["metadata"]["toolchain"]["ptx_sha256"]
+    )
+    assert irs[0]["access_map"] != irs[1]["access_map"]
+
+
+@triton.jit
+def _config_stride_gemm(
+    a_ptr,
+    b_ptr,
+    c_ptr,
+    M,
+    N,
+    K,
+    BLOCK_SIZE_M: tl.constexpr,
+    BLOCK_SIZE_N: tl.constexpr,
+    BLOCK_SIZE_K: tl.constexpr,
+    GROUP_SIZE_M: tl.constexpr,
+    stride_am: tl.constexpr = 48,
+    stride_bk: tl.constexpr = 80,
+    stride_cm: tl.constexpr = 96,
+):
+    _matmul_kernel(
+        a_ptr,
+        b_ptr,
+        c_ptr,
+        M,
+        N,
+        K,
+        stride_am,
+        1,
+        stride_bk,
+        1,
+        stride_cm,
+        1,
+        BLOCK_SIZE_M,
+        BLOCK_SIZE_N,
+        BLOCK_SIZE_K,
+        GROUP_SIZE_M,
+    )
+
+
+@pytest.mark.parametrize("call_args", [None, _layout_args()[:6]])
+def test_config_and_default_strides_are_per_variant(tmp_path, call_args):
+    from virtualgpu.frontend.triton_gemm import extract_gemm_kernel_ir_batch
+
+    kwargs = dict(M=64, N=64, K=32, call_args=call_args, target_arch="sm_89", cache_dir=tmp_path)
+    configs = [_LAYOUT_CONFIG, dict(_LAYOUT_CONFIG, stride_am=64, stride_bk=96, stride_cm=128)]
+    results = extract_gemm_kernel_ir_batch(_config_stride_gemm, configs=configs, **kwargs)
+    for config, (ir, _), rows in zip(configs, results, [(48, 80, 96), (64, 96, 128)]):
+        assert [t["strides"][0] for t in ir["tensors"]] == list(rows)
+        assert [v["entries"][0][5] for v in ir["access_map"].values()] == [r * 2 for r in rows]
+        assert ir == extract_gemm_kernel_ir(_config_stride_gemm, config=config, **kwargs)
+
+
+def test_invalid_jit_dependency_is_a_per_config_error(tmp_path):
+    from virtualgpu.frontend.compiler import compile_triton_aot_batch
+    from virtualgpu.frontend.triton_gemm import extract_gemm_kernel_ir_batch
+
+    body = _matmul_kernel.src.replace(
+        "accumulator.to(tl.float16)", "not_jit(accumulator).to(tl.float16)"
+    )
+    fn = _kernel_from_file(
+        tmp_path / "invalid.py", "def not_jit(x):\n    return x\n@triton.jit\n" + body
+    )
+    configs = [_LAYOUT_CONFIG, dict(_LAYOUT_CONFIG, num_warps=8)]
+    irs = extract_gemm_kernel_ir_batch(
+        fn, M=64, N=64, K=32, configs=configs, target_arch="sm_89", cache_dir=tmp_path
+    )
+    assert len(irs) == len(configs)
+    assert all(isinstance(item, Exception) for item in irs)
+    opts, sig, constants, attrs = specialize_triton_call(
+        fn, "sm_89", _layout_args(), _LAYOUT_CONFIG
+    )
+    specs = [
+        dict(
+            signature=sig,
+            constexprs=constants,
+            attrs=attrs,
+            options=opts,
+            num_stages=1,
+            num_warps=cfg["num_warps"],
+        )
+        for cfg in configs
+    ]
+    # A fresh function also exercises the direct batch compiler before dependency traversal has run.
+    fn = _kernel_from_file(
+        tmp_path / "invalid_again.py", "def not_jit(x):\n    return x\n@triton.jit\n" + body
+    )
+    aot = compile_triton_aot_batch(fn, specs, target_arch="sm_89", cache_dir=tmp_path)
+    assert len(aot) == len(configs)
+    assert all(isinstance(item, Exception) for item in aot)
+
+
+def test_synthetic_gemm_call_honors_shape_over_kernel_defaults():
+    import inspect
+    from types import SimpleNamespace
+
+    from virtualgpu.frontend.gemm_layout import prepare_gemm_call
+
+    def example(A=None, B=None, C=None, M=16, N=16, K=16):
+        pass
+
+    signature = inspect.signature(example)
+    fn = SimpleNamespace(signature=signature, arg_names=list(signature.parameters))
+    args, _ = prepare_gemm_call(fn, None, {}, "f16", 64, 64, 32, None, None, None)
+    assert [args[k] for k in ("M", "N", "K")] == [64, 64, 32]
+    assert all(isinstance(args[k], MockTensor) for k in ("A", "B", "C"))

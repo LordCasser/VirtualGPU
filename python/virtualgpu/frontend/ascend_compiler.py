@@ -19,7 +19,7 @@ from virtualgpu.frontend.compiler import (
     hash_ttgir,
 )
 
-ASCEND_AOT_CACHE_VERSION = "2"
+ASCEND_AOT_CACHE_VERSION = "3"
 
 _CANONICAL_TO_BISHENGIR_ARCH: dict[str, str] = {
     "ascend910b1": "Ascend910B1",
@@ -97,22 +97,22 @@ def _ascend_cache_key(
     constants: Mapping[str, Any],
     target_arch: str,
     num_stages: int,
-    multibuffer: bool,
-    extra_options: Mapping[str, Any],
-    triton_version: str,
+    multibuffer: bool | None,
+    extra_options: Mapping[str, Any] | None = None,
 ) -> str:
-    src_text = getattr(fn, "src", None) or getattr(fn, "__name__", repr(fn))
+    import triton
+
     payload = {
         "cache_version": ASCEND_AOT_CACHE_VERSION,
         "artifact_hash_version": ARTIFACT_HASH_VERSION,
-        "kernel_src_sha256": hashlib.sha256(src_text.encode("utf-8")).hexdigest(),
+        "jit_cache_key": fn.cache_key,
         "signature": dict(signature),
         "constants": _canonical_json(dict(constants)),
         "target_arch": canonical_ascend_arch(target_arch),
         "num_stages": num_stages,
-        "multibuffer": multibuffer,
-        "extra_options": _canonical_json(dict(extra_options)),
-        "triton_version": triton_version,
+        "multibuffer": (num_stages != 1) if multibuffer is None else bool(multibuffer),
+        "extra_options": _canonical_json(dict(extra_options or {})),
+        "triton_version": triton.__version__,
     }
     encoded = json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
     return hashlib.sha256(encoded).hexdigest()
@@ -231,7 +231,6 @@ def compile_triton_ascend_aot(
         num_stages=num_stages,
         multibuffer=eff_multibuffer,
         extra_options=extra,
-        triton_version=triton.__version__,
     )
     if use_cache:
         cached = _load_ascend_cache(key, resolved_cache)
