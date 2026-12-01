@@ -219,6 +219,36 @@ def test_autotune_offline_ranks_triton_autotuner_and_reports_ties(tmp_path: Path
     assert "Unverified on hardware" in report_k1.advice
 
 
+def test_high_level_gemm_predictions_use_each_configs_strides(tmp_path: Path) -> None:
+    from tests.frontend.test_triton_frontend import _LAYOUT_CONFIG, _config_stride_gemm
+
+    configs = [_LAYOUT_CONFIG, dict(_LAYOUT_CONFIG, stride_am=64, stride_bk=96, stride_cm=112)]
+    observed = []
+
+    class LayoutCore(_DeterministicCore):
+        @staticmethod
+        def predict(kernel_ir_json, *args, **kwargs):
+            tensors = json.loads(kernel_ir_json)["tensors"]
+            observed.append(tuple(t["strides"][0] for t in tensors))
+            return _DeterministicCore.predict(kernel_ir_json, *args, **kwargs)
+
+    options = dict(
+        shape=(64, 64, 32),
+        profile=PROFILE_EXAMPLE_PATH,
+        configs=configs,
+        cache_dir=tmp_path,
+        core_module=LayoutCore,
+        draws=0,
+    )
+    assert autotune_offline(_config_stride_gemm, **options).status == "ok"
+    expected = [(48, 80, 96), (64, 96, 112)]
+    assert observed == expected
+    observed.clear()
+    records = virtualgpu.predict_gemm_configs(_config_stride_gemm, case_id="strides", **options)
+    assert [r["status"] for r in records] == ["ok", "ok"]
+    assert observed == expected
+
+
 def test_cli_autotune_writes_report_json(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(virtualgpu, "_core", _DeterministicCore, raising=False)
     out_file = tmp_path / "autotune_report.json"
@@ -283,6 +313,11 @@ def test_online_pruner_shortlists_and_falls_back_loudly_on_total_failure(tmp_pat
     assert kept[0].kwargs["BLOCK_SIZE_M"] == 128 and kept[0].kwargs["BLOCK_SIZE_N"] == 128
     assert len(reports) == 1
     assert reports[0].status == "ok"
+    assert pruner(_TEST_CONFIGS, {}, **nargs) == kept
+    pointers = {k: v for k, v in nargs.items() if k.endswith("_ptr")}
+    scalars = {k: v for k, v in nargs.items() if k not in pointers}
+    assert pruner(_TEST_CONFIGS, pointers, **scalars) == kept
+    assert reports[0].ranking == reports[1].ranking == reports[2].ranking
 
     # Total modeling failure must warn loudly and fall back to all candidate configs.
     fail_pruner = prune_configs_by(

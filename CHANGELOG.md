@@ -48,6 +48,9 @@
 
 ### Fixed
 
+- Invalidate cached compilation results when a JIT dependency changes, and preserve supported GEMM row strides in the IR and its cache.
+- Export each set of IRs into a new directory, report the compiled target alongside the profile, and share profile draws across multi-config predictions.
+- Bundle the measured GPU profiles in wheels built directly from a source checkout.
 - Preserve DRAM bytes and member round-trip costs when R1 groups main-loop loads
 - Average equally near barrier step costs and keep existing perturbation draws unchanged when the barrier field is present
 - Preserve the default L2 overlap summation order when tracking SM-local readers for R1
