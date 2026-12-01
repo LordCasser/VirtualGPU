@@ -181,7 +181,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_ext.add_argument("--arch", required=True, help="Target SM architecture (e.g. sm_89, sm_121)")
     p_ext.add_argument("--dtype", default="f16", help="Input tensor dtype (default: f16)")
     p_ext.add_argument(
-        "--out-dir", type=Path, required=True, help="Directory to write <config_id>.json KernelIRs"
+        "--out-dir", type=Path, required=True, help="New directory to create for this extraction"
     )
     p_ext.add_argument("--cache-dir", type=Path, help="AOT compilation cache directory")
     p_ext.add_argument("--no-cache", action="store_true", help="Disable AOT compilation cache")
@@ -209,7 +209,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_pred.add_argument(
         "--ir-dir",
         type=Path,
-        help="Directory of KernelIR JSONs (input if no --kernel, or output dir if --kernel is set)",
+        help="Read KernelIR JSONs from this directory, or create it for output with --kernel",
     )
     p_pred.add_argument(
         "--profile",

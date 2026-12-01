@@ -203,6 +203,50 @@ def test_predict_api_formats_perturbed_nominal_and_unsupported_records(tmp_path:
     assert {r["config_id"] for r in dir_records} == {"c_ok", "c_big_smem"}
 
 
+def test_ir_exports_cannot_mix_runs(tmp_path: Path) -> None:
+    config = {
+        "BLOCK_SIZE_M": 32,
+        "BLOCK_SIZE_N": 32,
+        "BLOCK_SIZE_K": 16,
+        "GROUP_SIZE_M": 2,
+        "num_stages": 1,
+    }
+    a = dict(config, config_id="a")
+    b = dict(config, config_id="b", BLOCK_SIZE_N=16)
+    invalid_b = dict(b, BLOCK_SIZE_N=17)
+
+    def export(configs, directory):
+        return extract_gemm_configs(
+            _matmul_kernel,
+            shape=(64, 64, 32),
+            configs=configs,
+            target_arch="sm_89",
+            cache_dir=tmp_path / "cache",
+            ir_out_dir=directory,
+        )
+
+    first = tmp_path / "first"
+    assert [row["status"] for row in export([a, b], first).values()] == ["ok", "ok"]
+    original = {p.name: p.read_bytes() for p in first.iterdir()}
+    for retry in ([a], [a, invalid_b]):
+        with pytest.raises(FileExistsError):
+            export(retry, first)
+    assert {p.name: p.read_bytes() for p in first.iterdir()} == original
+
+    second = tmp_path / "second"
+    rows = export([a, invalid_b], second)
+    assert rows["a"]["status"] == "ok"
+    assert rows["b"]["status"] == "compile_error"
+    assert [p.name for p in second.iterdir()] == ["a.json"]
+
+    third = tmp_path / "third"
+    with pytest.raises(ValueError, match="Duplicate config_id"):
+        export([b, invalid_b], third)
+    with pytest.raises(ValueError, match="filename component"):
+        export([dict(a, config_id="group/a")], third)
+    assert not third.exists()
+
+
 def test_cli_extract_and_predict_ir_dir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     schema = json.loads(SCHEMA_PATH.read_text(encoding="utf-8"))
     cfg_file = tmp_path / "configs.json"

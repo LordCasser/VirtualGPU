@@ -62,6 +62,10 @@ Two zero-monkey-patch opt-ins:
    )
    ```
 
+Online pruning binds positional and keyword kernel arguments to the JIT signature and uses its runtime defaults. If the same shape can have different row strides, include those stride names in Triton's autotune `key` so that each layout triggers its own tuning decision.
+
+Place runtime inputs before parameters supplied by `triton.Config`. The extractors share one positional runtime tuple across candidates. A runtime argument after a missing config parameter, or a keyword-only runtime argument, triggers a warning and returns the remaining configs to Triton for hardware tuning. On Ascend, supply declared `tl.constexpr` values in the config. Pass `strict=True` to raise these binding errors.
+
 ### Mode B: Offline Ranking (No GPU, or targeting a GPU you do not own)
 
 Works on **any** existing `@triton.autotune`-decorated kernel without modifying the kernel or touching a CUDA driver:
@@ -107,7 +111,7 @@ Both online and offline modes produce the same structured, JSON-serializable `Au
 ## 5. Caching, Reproducibility, and Fallback Policy
 
 ### Two-layer caching
-1. **AOT compilation cache** (already implemented in `virtualgpu.frontend.compiler`): keyed by `(source_sha256, signature, constexprs, attrs, codegen options, target_arch, warp_size, triton_version, assembler_version, artifact_hash_version)`. Avoids recompiling unchanged configs across shapes, profiles of the same SM, or model updates.
+1. **AOT compilation cache.** The key includes Triton's JIT dependency identity, signature, constexprs, argument attributes, codegen options, target architecture, warp size, Triton and assembler versions, and the artifact hash version. Changing a JIT helper or a referenced compilation constant invalidates its callers' cached artifacts. GEMM IR extraction also keys on the concrete layout and runtime integers used to recover tile addresses.
 2. **Autotune ranking cache** (new, optional, default `~/.cache/virtualgpu/autotune/`): keyed by `(aot_cache_keys, grid, profile_revision, profile_sha256, l2_state, draws, seed, virtualgpu_version, core_version)`. Invalidates automatically whenever the GPU profile, L2 state, seed, or simulator version changes. Controlled by `VIRTUALGPU_CACHE_DIR` / `--no-cache`.
 
 ### Reproducibility
