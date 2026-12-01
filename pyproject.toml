@@ -65,6 +65,8 @@ include = [
     { path = "schemas/*.json", format = "sdist" },
     { path = "profiles/*.json", format = "sdist" },
     { path = "python/virtualgpu/profiles/*.json", format = ["sdist", "wheel"] },
+    # Older maturin versions resolve wheel globs from python-source.
+    { path = "virtualgpu/profiles/*.json", format = "wheel" },
 ]
 
 [tool.ruff]

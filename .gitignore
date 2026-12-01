@@ -20,9 +20,6 @@ htmlcov/
 /dist/
 /build/
 
-# Release copies the profiles here before building the wheel
-python/virtualgpu/profiles/
-
 # Local validation runs. Published records live in validation/
 /results/
 

@@ -101,6 +101,13 @@ jobs:
           uv venv --python 3.12
           uv pip install --group dev
 
+      - name: Verify the wheel in a clean environment
+        run: |
+          .venv/bin/maturin build -i .venv/bin/python --out "$RUNNER_TEMP/wheels"
+          uv venv --python .venv/bin/python "$RUNNER_TEMP/wheel-venv"
+          uv pip install --python "$RUNNER_TEMP/wheel-venv/bin/python" "$RUNNER_TEMP"/wheels/*.whl
+          "$RUNNER_TEMP/wheel-venv/bin/python" -I scripts/check_installed_wheel.py
+
       - name: Build the Rust extension
         run: .venv/bin/maturin develop --uv
 
