@@ -97,6 +97,20 @@ One record per (case ID, config ID, profile revision):
 
 The core also emits its own pairwise verdicts (section 4) for users. Validation recomputes them from `draws` and does not trust the core's verdicts.
 
+`virtualgpu predict` records the profile vendor, architecture, SKU and SHA-256.
+For each compiled IR it also reports `ir_target`. If that target's logical
+vendor or architecture differs from the profile, the record carries
+`target_diagnostic="ir_profile_target_mismatch"`. Re-extract the kernel
+for the target architecture to obtain its compiled register and memory usage.
+Profiles for different SKUs can share the same architecture.
+
+`extract --out-dir` and `predict --kernel --ir-dir` each create a new
+output directory. Use a distinct configuration ID for each candidate.
+Successful extractions write one IR file per ID. A later `predict --ir-dir`
+reads those files in filename order. With multiple compiled IRs it shares
+one set of profile draws across the batch. A single IR uses draw-level
+parallelism.
+
 ## 3. Key decisions
 
 ### 3.1 Event granularity: per CTA phase, not per instruction or per loop iteration

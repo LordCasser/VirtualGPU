@@ -10,10 +10,11 @@ import warnings
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
+from inspect import BoundArguments
 from pathlib import Path
 from typing import Any
 
-from virtualgpu.api import _build_kernel_call_args, _load_profile, predict_kernel_ir
+from virtualgpu.api import _load_profile, predict_kernel_ir
 from virtualgpu.frontend.compiler import ARTIFACT_HASH_VERSION
 from virtualgpu.frontend.triton_gemm import extract_gemm_kernel_ir_batch
 
@@ -158,7 +159,7 @@ def _rank_configs(
     M: int,
     N: int,
     K: int,
-    call_args: tuple[Any, ...],
+    call_args: tuple[Any, ...] | None,
     profile_text: str,
     profile_data: Mapping[str, Any],
     dtype: str,
@@ -427,19 +428,13 @@ def autotune_offline(
         raise ValueError("At least one candidate config is required")
 
     M, N, K = int(shape[0]), int(shape[1]), int(shape[2])
-    resolved_args = (
-        call_args
-        if call_args is not None
-        else _build_kernel_call_args(fn, M=M, N=N, K=K, dtype=dtype)
-    )
-
     report = _rank_configs(
         fn,
         resolved_configs,
         M=M,
         N=N,
         K=K,
-        call_args=resolved_args,
+        call_args=call_args,
         profile_text=profile_text,
         profile_data=profile_data,
         dtype=dtype,
@@ -473,6 +468,29 @@ def _infer_gemm_shape_and_dtype(nargs: Mapping[str, Any]) -> tuple[tuple[int, in
             dtype = {"float16": "f16", "bfloat16": "bf16", "float32": "f32"}.get(s, s)
             break
     return (int(m), int(n), int(k)), dtype
+
+
+def _bind_online_call(
+    fn: Any, configs: Sequence[Any], nargs: Mapping[str, Any], kwargs: Mapping[str, Any]
+) -> BoundArguments:
+    # Triton supplies positional arguments in nargs and launch/kernel keywords together.
+    kernel_kwargs = {k: v for k, v in kwargs.items() if k in fn.signature.parameters}
+    bound = fn.signature.bind_partial(*nargs.values(), **kernel_kwargs)
+    supplied = set(bound.arguments)
+    bound.apply_defaults()
+    constexpr = {p.name for p in fn.params if p.is_constexpr}
+    for name in bound.arguments.keys() - supplied:
+        if name in constexpr or any(
+            name in (c if isinstance(c, Mapping) else c.kwargs) for c in configs
+        ):
+            del bound.arguments[name]
+    if bound.kwargs:
+        # The extractors take positional runtime arguments shared by all configs.
+        raise ValueError(
+            f"Cannot bind {', '.join(bound.kwargs)} positionally across an omitted "
+            "or keyword-only parameter in online GEMM pruning"
+        )
+    return bound
 
 
 def _resolve_env_options(
@@ -537,15 +555,21 @@ def prune_configs_by(
             return candidates
 
         try:
-            shape, dtype = _infer_gemm_shape_and_dtype(nargs)
-            call_args = tuple(nargs[name] for name in fn.arg_names if name in nargs)
+            bound = _bind_online_call(fn, candidates, nargs, kwargs)
+            if profile_data["identity"]["vendor"] == "ascend" and any(
+                p.is_constexpr and p.name in bound.arguments for p in fn.params
+            ):
+                raise ValueError(
+                    "Ascend online GEMM pruning requires constexpr arguments in Config"
+                )
+            shape, dtype = _infer_gemm_shape_and_dtype(bound.arguments)
             report = _rank_configs(
                 fn,
                 candidates,
                 M=shape[0],
                 N=shape[1],
                 K=shape[2],
-                call_args=call_args,
+                call_args=bound.args,
                 profile_text=profile_text,
                 profile_data=profile_data,
                 dtype=dtype,
