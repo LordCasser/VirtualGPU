@@ -7,6 +7,7 @@ from subprocess import check_output, run
 from validation.holdout import sha256
 from validation.provenance import COMMIT_SHA, REPO_ROOT
 from validation.v02_score import require_timestamp
+from validation.v03_score_code import SCORE_CODE as SCORE_CODE
 
 PLAN = "validation/v03-manifest-release.json"
 OPEN = "validation/v03-label-release.json"
@@ -19,10 +20,6 @@ INPUTS = {
     **{family: f"validation/v03-{family}-holdout.json" for family in FAMILIES},
 }
 CAPTURE_CODE = ("python", ":(glob)validation/*.py", "microbench", "schemas")
-SCORE_CODE = tuple(f"validation/{name}.py" for name in (
-    "v03_score", "v03_plan", "v03_capture", "v02_score", "v02_inputs", "v02_predict",
-    "holdout", "posthoc", "provenance", "score", "experiment", "pair_precision",
-))
 
 
 def git(*args):
