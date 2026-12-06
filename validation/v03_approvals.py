@@ -167,14 +167,18 @@ REGISTRATION_PATHS = {
     "scope": "validation/v03-training-profile-amendment.md",
     "execution": "validation/v03-training-execution-amendment.md",
 }
-# The execution registration is not merged. Until its introduction is pinned, no identity passes.
+# Each registration is pinned to the commit that added it on main and to its bytes.
 REGISTRATIONS = {
     "scope": {
         "commit": "df3bb765aa50a23d767a5d4ea985d182c584ddd7",
         "path": REGISTRATION_PATHS["scope"],
         "sha256": "c28b92dafabcf34da8fd551a2f33c0ca7ca21c06752ac6c5a2ea689f9a29b9e3",
     },
-    "execution": None,
+    "execution": {
+        "commit": "111a0fec8a5b0bc2185ff8cb4e3851ac57720b7e",
+        "path": REGISTRATION_PATHS["execution"],
+        "sha256": "a5ddec0c5c37c0a98e7f26c376b776310265755005bd9410021bd07aec0b65ce",
+    },
 }
 PROFILES = {
     "gb10": {

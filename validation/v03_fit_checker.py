@@ -7,7 +7,7 @@ convert, index, or compute. Training rows, epsilon, and penalty are bound/fixed 
 the checker and cannot be overridden by callers. Never use `except Exception` /
 `except BaseException`.
 
-Numerical rules (candidate pending owner approval):
+Numerical rules (registered in validation/v03-training-execution-amendment.md):
   1. Class A (bit-exact binary64 via struct.pack(">d", x); -0.0 != +0.0):
      exact schema (stage 1 omits `target`; stage 2 requires `target`), exact types
      (floats strictly `type(x) is float` & finite; ints strictly `type(x) is int`;

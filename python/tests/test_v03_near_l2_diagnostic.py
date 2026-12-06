@@ -3699,6 +3699,20 @@ def test_wheel_tag_compatibility_and_post_load_forbidden_packages():
         "cp30-abi3-linux_x86_64",
         "cp308-abi3-linux_x86_64",
         "py3-none-linux_x86_64",
+        "py3-none-manylinux1_x86_64",
+        "py3-none-manylinux2010_x86_64",
+        "py3-none-manylinux2014_x86_64",
+        "py3-none-manylinux_2_17_x86_64",
+        "py3-none-manylinux_2_39_x86_64",
+        "py312-none-linux_x86_64",
+        "py312-none-manylinux_2_17_x86_64",
+        "py2-none-linux_x86_64",
+        "cp312-none-linux_x86_64",
+        "py3-none-manylinux_2_40_x86_64",
+        "py3-none-manylinux_2_017_x86_64",
+        "py3-none-musllinux_1_1_x86_64",
+        "py3-none-manylinux_2_27_aarch64",
+        "py3-none-win_amd64",
         "cp311-cp311-linux_x86_64",
         "cp313-cp313-linux_x86_64",
         "cp312-cp312t-linux_x86_64",
@@ -3727,6 +3741,7 @@ def test_wheel_tag_compatibility_and_post_load_forbidden_packages():
         "cp312-cp312-manylinux2010_x86_64",
         "cp312-cp312-manylinux2014_x86_64",
         "cp312-cp312-manylinux_2_17_x86_64",
+        "py3-none-manylinux_2_17_x86_64",
     ):
         assert not diag._wheel_tag_compatible(ml_tag, **no_glibc_kwargs), ml_tag
 
@@ -6579,3 +6594,11 @@ def test_decisions_37_item1_geometry_publish_index_binds_self_checked_bytes():
         assert "published digest" in seen["pub_exc"][1], seen
         assert not (fx["out_dir"] / "v03-geometry-run.json").exists()
         assert list(fx["out_dir"].glob(".v03-geometry-*.started.json"))
+
+
+def test_formal_geometry_rejects_py3_none_linux_dependency_wheel(tmp_path):
+    """DECISIONS-43 review item 1: geometry dependency wheels must NOT get py3-none Linux tag widening."""
+    fx_bad = _build_formal_geometry_env(tmp_path / "bad", dep_wheel_tag="py3-none-linux_x86_64")
+    proc_bad = _run_formal_cli(fx_bad)
+    assert proc_bad.returncode == 1
+    assert proc_bad.stderr == "Formal geometry failed: environment_before\n"

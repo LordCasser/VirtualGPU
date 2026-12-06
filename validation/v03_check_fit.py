@@ -128,6 +128,8 @@ SCOPE_REGISTRATION_PATH = "validation/v03-training-profile-amendment.md"
 SCOPE_REGISTRATION_COMMIT = "df3bb765aa50a23d767a5d4ea985d182c584ddd7"
 SCOPE_REGISTRATION_SHA256 = "c28b92dafabcf34da8fd551a2f33c0ca7ca21c06752ac6c5a2ea689f9a29b9e3"
 EXECUTION_REGISTRATION_PATH = "validation/v03-training-execution-amendment.md"
+EXECUTION_REGISTRATION_COMMIT = "111a0fec8a5b0bc2185ff8cb4e3851ac57720b7e"
+EXECUTION_REGISTRATION_SHA256 = "a5ddec0c5c37c0a98e7f26c376b776310265755005bd9410021bd07aec0b65ce"
 
 APPROVED_PROFILES: dict[str, tuple[str, str]] = {
     "gb10": (
@@ -3238,10 +3240,10 @@ def validate_identity(obj: Any, *, label: str = "identity") -> dict[str, Any]:
     )
     if (
         exec_reg["path"] != EXECUTION_REGISTRATION_PATH
-        or not is_commit_hex(exec_reg["commit"])
-        or not is_sha256_hex(exec_reg["sha256"])
+        or exec_reg["commit"] != EXECUTION_REGISTRATION_COMMIT
+        or exec_reg["sha256"] != EXECUTION_REGISTRATION_SHA256
     ):
-        raise CheckError(f"{label}.registrations.execution: invalid execution registration")
+        raise CheckError(f"{label}.registrations.execution: does not match approved execution registration")
 
     return rec
 
@@ -7614,7 +7616,7 @@ APPROVED_CHECKER_LAUNCH_SITES: tuple[dict[str, Any], ...] = (
     {
         "path": "validation/v03_check_fit.py",
         "scope": ("_run_capped_git",),
-        "lineno": 2105,
+        "lineno": 2107,
         "col_offset": 15,
         "call": (
             "subprocess.Popen([FORMAL_GIT_EXECUTABLE, '--no-pager', '-C', checkout, "
@@ -7626,7 +7628,7 @@ APPROVED_CHECKER_LAUNCH_SITES: tuple[dict[str, Any], ...] = (
     {
         "path": "validation/v03_check_fit.py",
         "scope": ("_CatFileBatch", "__init__"),
-        "lineno": 2234,
+        "lineno": 2236,
         "col_offset": 25,
         "call": (
             "subprocess.Popen([FORMAL_GIT_EXECUTABLE, '--no-pager', '-C', checkout, "

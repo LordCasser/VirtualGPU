@@ -132,6 +132,10 @@ SPEC_SCOPE_REGISTRATION_PATH = "validation/v03-training-profile-amendment.md"
 SPEC_SCOPE_REGISTRATION_COMMIT = "df3bb765aa50a23d767a5d4ea985d182c584ddd7"
 SPEC_SCOPE_REGISTRATION_SHA256 = "c28b92dafabcf34da8fd551a2f33c0ca7ca21c06752ac6c5a2ea689f9a29b9e3"
 SPEC_EXECUTION_REGISTRATION_PATH = "validation/v03-training-execution-amendment.md"
+SPEC_EXECUTION_REGISTRATION_COMMIT = "111a0fec8a5b0bc2185ff8cb4e3851ac57720b7e"
+SPEC_EXECUTION_REGISTRATION_SHA256 = (
+    "a5ddec0c5c37c0a98e7f26c376b776310265755005bd9410021bd07aec0b65ce"
+)
 SPEC_APPROVED_PROFILES: dict[str, tuple[str, str]] = {
     "gb10": (
         "profiles/gb10-0.23.0.json",
@@ -1495,6 +1499,7 @@ _ORIG_ENTRY_GIT_PINS = (
     entry.K15_FREEZE_AMENDMENT_INTRO,
     entry.K15_FREEZE_AMENDMENT_BLOB,
     entry.SCOPE_REGISTRATION_COMMIT,
+    entry.EXECUTION_REGISTRATION_COMMIT,
     dict(entry.HISTORICAL_OLD_PROFILE_SHAS),
 )
 
@@ -1511,6 +1516,7 @@ def _restore_entry_git_pins():
             entry.K15_FREEZE_AMENDMENT_INTRO,
             entry.K15_FREEZE_AMENDMENT_BLOB,
             entry.SCOPE_REGISTRATION_COMMIT,
+            entry.EXECUTION_REGISTRATION_COMMIT,
             old_prof_shas,
         ) = _ORIG_ENTRY_GIT_PINS
         entry.HISTORICAL_OLD_PROFILE_SHAS = dict(old_prof_shas)
@@ -1551,7 +1557,8 @@ def _build_end_to_end_temp_repo(tmp_path: Path, *, raw_entry: bool = False) -> d
     scope_orig_bytes = scope_path.read_bytes()
     scope_path.unlink()
 
-    # Main already carries the real execution registration; the synthetic one is added later.
+    # Main already carries the real execution registration; capture its bytes and unlink so it is introduced once later.
+    exec_bytes = (repo / SPEC_EXECUTION_REGISTRATION_PATH).read_bytes()
     (repo / SPEC_EXECUTION_REGISTRATION_PATH).unlink(missing_ok=True)
 
     gb10_old_sha = hashlib.sha256((repo / "profiles" / "gb10.json").read_bytes()).hexdigest()
@@ -1576,6 +1583,10 @@ def _build_end_to_end_temp_repo(tmp_path: Path, *, raw_entry: bool = False) -> d
     scope_commit = _commit_file(
         repo, SPEC_SCOPE_REGISTRATION_PATH, scope_orig_bytes, "add scope registration"
     )
+    exec_sha = hashlib.sha256(exec_bytes).hexdigest()
+    exec_commit = _commit_file(
+        repo, SPEC_EXECUTION_REGISTRATION_PATH, exec_bytes, "add execution reg"
+    )
 
     # Bind synthetic repo pins both in-process (restored by _restore_entry_git_pins) and in the
     # temporary checkout's validation/v03_check_fit.py (exact-length literal replacements so line
@@ -1586,6 +1597,7 @@ def _build_end_to_end_temp_repo(tmp_path: Path, *, raw_entry: bool = False) -> d
         orig_freeze_intro,
         orig_freeze_blob,
         orig_scope_commit,
+        orig_exec_commit,
         orig_old_prof_shas,
     ) = _ORIG_ENTRY_GIT_PINS
     orig_gb10_old_sha = orig_old_prof_shas["profiles/gb10.json"]
@@ -1595,6 +1607,7 @@ def _build_end_to_end_temp_repo(tmp_path: Path, *, raw_entry: bool = False) -> d
     entry.K15_FREEZE_AMENDMENT_INTRO = freeze_commit
     entry.K15_FREEZE_AMENDMENT_BLOB = freeze_blob_oid
     entry.SCOPE_REGISTRATION_COMMIT = scope_commit
+    entry.EXECUTION_REGISTRATION_COMMIT = exec_commit
     entry.HISTORICAL_OLD_PROFILE_SHAS = {
         **orig_old_prof_shas,
         "profiles/gb10.json": gb10_old_sha,
@@ -1610,6 +1623,7 @@ def _build_end_to_end_temp_repo(tmp_path: Path, *, raw_entry: bool = False) -> d
         .replace(orig_freeze_intro, freeze_commit)
         .replace(orig_freeze_blob, freeze_blob_oid)
         .replace(orig_scope_commit, scope_commit)
+        .replace(orig_exec_commit, exec_commit)
         .replace(orig_gb10_old_sha, gb10_old_sha)
     )
     if raw_entry:
@@ -1663,12 +1677,6 @@ def _build_end_to_end_temp_repo(tmp_path: Path, *, raw_entry: bool = False) -> d
             fp.write_text(
                 "# Synthetic fitting root placeholder for Part 1 test\n", encoding="utf-8"
             )
-
-    exec_bytes = b"# Synthetic execution registration\n"
-    exec_sha = hashlib.sha256(exec_bytes).hexdigest()
-    exec_commit = _commit_file(
-        repo, SPEC_EXECUTION_REGISTRATION_PATH, exec_bytes, "add execution reg"
-    )
 
     env_obj = {
         "git": {"executable": REAL_GIT, "sha256": REAL_GIT_SHA256},
@@ -2106,9 +2114,9 @@ def _sample_identity() -> dict:
                 "sha256": SPEC_SCOPE_REGISTRATION_SHA256,
             },
             "execution": {
-                "commit": "4" * 40,
+                "commit": entry.EXECUTION_REGISTRATION_COMMIT,
                 "path": SPEC_EXECUTION_REGISTRATION_PATH,
-                "sha256": "5" * 64,
+                "sha256": entry.EXECUTION_REGISTRATION_SHA256,
             },
         },
     }
@@ -3234,7 +3242,7 @@ def test_decisions23_a2_registration_must_be_ancestor_of_tag(tmp_path: Path):
     parent_of_tag = _git(r1, "rev-parse", f"{ctx1['tag_commit']}~3")
     _git(r1, "reset", "--hard", parent_of_tag)
     _git(r1, "checkout", "-b", "side_tag_branch")
-    exec_bytes = b"# Synthetic execution registration\n"
+    exec_bytes = (REPO_ROOT / SPEC_EXECUTION_REGISTRATION_PATH).read_bytes()
     _commit_file(r1, SPEC_EXECUTION_REGISTRATION_PATH, exec_bytes, "side exec reg")
     # Copy env + validation files from original tag commit
     _git(
@@ -3266,6 +3274,7 @@ def test_decisions23_a2_registration_must_be_ancestor_of_tag(tmp_path: Path):
     _pin_local_main(r1)
     _git(r1, "checkout", "--detach", side_tag_c)
 
+    entry.EXECUTION_REGISTRATION_COMMIT = main_exec_c
     with entry.StrictOfflineGitReader(str(r1), git_pin=git_pin) as rd:
         with pytest.raises(entry.CheckError, match="not an ancestor of v0.3 tag"):
             entry.load_verified_authorizations(rd, up_to_stage="matrix")
@@ -3411,6 +3420,12 @@ def test_b1_k07_k09_k10_k36_authorization_registration_and_profile_guards(tmp_pa
     _commit_file(r10, SPEC_AUTH_PATHS["matrix"], _canon_json(m_auth10), "auth10 bad reg commit")
     _pin_local_main(r10)
     _git(r10, "checkout", "--detach", str(ctx10["tag_commit"]))
+    with entry.StrictOfflineGitReader(str(r10), git_pin=git_pin) as rd10:
+        with pytest.raises(
+            entry.CheckError, match="does not match approved execution registration"
+        ):
+            entry.load_verified_authorizations(rd10, up_to_stage="matrix")
+    entry.EXECUTION_REGISTRATION_COMMIT = "0" * 40
     with entry.StrictOfflineGitReader(str(r10), git_pin=git_pin) as rd10:
         with pytest.raises(entry.CheckError, match="commit or sha256 mismatch on main"):
             entry.load_verified_authorizations(rd10, up_to_stage="matrix")
@@ -8007,8 +8022,8 @@ def _build_stage1_synthetic_env(tmp_path: Path) -> dict[str, object]:
             },
             "execution": {
                 "path": entry.EXECUTION_REGISTRATION_PATH,
-                "commit": "e" * 40,
-                "sha256": "e" * 64,
+                "commit": entry.EXECUTION_REGISTRATION_COMMIT,
+                "sha256": entry.EXECUTION_REGISTRATION_SHA256,
             },
         },
     }
@@ -14397,20 +14412,27 @@ def test_decisions34_libraries_declaration_rules():
 
 
 def test_pinned_historical_git_and_profile_constants_match_registered_literals():
-    """Protect all 6 pinned Git/profile constants even in depth-1 shallow CI checkouts."""
+    """Protect all 8 pinned Git/profile/registration constants even in depth-1 shallow CI checkouts."""
     assert entry.K15_V02_TAG_OBJECT == SPEC_K15_V02_TAG_OBJECT
     assert entry.K15_V02_TAG_COMMIT == SPEC_K15_V02_TAG_COMMIT
     assert entry.SCOPE_REGISTRATION_COMMIT == SPEC_SCOPE_REGISTRATION_COMMIT
+    assert entry.EXECUTION_REGISTRATION_COMMIT == SPEC_EXECUTION_REGISTRATION_COMMIT
+    assert entry.EXECUTION_REGISTRATION_SHA256 == SPEC_EXECUTION_REGISTRATION_SHA256
     assert entry.K15_FREEZE_AMENDMENT_BLOB == SPEC_K15_FREEZE_AMENDMENT_BLOB
     assert entry.K15_FREEZE_AMENDMENT_INTRO == SPEC_K15_FREEZE_AMENDMENT_INTRO
     assert (
         entry.HISTORICAL_OLD_PROFILE_SHAS["profiles/gb10.json"]
         == SPEC_HISTORICAL_OLD_GB10_PROFILE_SHA256
     )
+    # U1: validate_identity rejects mismatched execution registration SHA-256 even with valid commit & 64-hex digest
+    bad_exec_sha_ident = _sample_identity()
+    bad_exec_sha_ident["registrations"]["execution"]["sha256"] = "0" * 64
+    with pytest.raises(entry.CheckError, match=r"does not match approved execution registration"):
+        entry.validate_identity(bad_exec_sha_ident)
 
 
 def test_pinned_historical_constants_match_full_repo_history():
-    """When running in a non-shallow repository, verify all 6 pinned constants against real Git history."""
+    """When running in a non-shallow repository, verify all 8 pinned constants against real Git history."""
     is_shallow = _git(REPO_ROOT, "rev-parse", "--is-shallow-repository")
     if is_shallow == "true":
         pytest.skip("shallow repository checkout does not contain full v0.2-final history")
@@ -14433,6 +14455,22 @@ def test_pinned_historical_constants_match_full_repo_history():
             SPEC_SCOPE_REGISTRATION_PATH,
         )
         == entry.SCOPE_REGISTRATION_COMMIT
+    )
+    assert (
+        _git(
+            REPO_ROOT,
+            "log",
+            "--first-parent",
+            "--diff-filter=A",
+            "--format=%H",
+            "--",
+            SPEC_EXECUTION_REGISTRATION_PATH,
+        )
+        == entry.EXECUTION_REGISTRATION_COMMIT
+    )
+    assert (
+        hashlib.sha256((REPO_ROOT / SPEC_EXECUTION_REGISTRATION_PATH).read_bytes()).hexdigest()
+        == entry.EXECUTION_REGISTRATION_SHA256
     )
     assert (
         _git(REPO_ROOT, "rev-parse", f"HEAD:{entry.K15_FREEZE_AMENDMENT_PATH}")

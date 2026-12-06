@@ -601,22 +601,21 @@ def _resolve_runtime_assemblers(toolchain, find_bundled_ptxas_fn, get_ptxas_fn):
 
 
 def _default_load_runtime_modules(toolchain, revision):
-    """Import approved wheel modules after sys.path is configured and verify _core build identity."""
+    """Import approved stage dependencies after sys.path is configured and verify _core identity.
+
+    DECISIONS-44: import exactly what the forecast stage needs before the first boundary:
+    numpy, triton, the formal virtualgpu package (whose __init__ pulls jsonschema and its closure),
+    and torch/pynvml/cuda.bindings through the unchanged validation.runner module.
+    """
     import numpy  # noqa: F401
     import triton  # noqa: F401
+    import virtualgpu  # noqa: F401
     from triton.backends.nvidia.compiler import get_ptxas
     from virtualgpu import _core as loaded_core
     from virtualgpu.frontend.compiler import find_bundled_ptxas
 
+    from validation import runner as _runner  # noqa: F401
     from validation.v03_toolchain import CORE_MODULE, formal_build
-
-    declared = {name for pin in toolchain.wheels for name, _ in pin.module_files}
-    if "torch" in declared:
-        import torch  # noqa: F401
-    if "pynvml" in declared:
-        import pynvml  # noqa: F401
-    if declared & {"cuda", "cuda.bindings", "cuda.bindings.driver"}:
-        from cuda.bindings import driver as _cuda_driver  # noqa: F401
 
     core_member = dict(toolchain.core["modules"])[CORE_MODULE]
     expected_core_file = str(Path(toolchain.core["root"]) / core_member)

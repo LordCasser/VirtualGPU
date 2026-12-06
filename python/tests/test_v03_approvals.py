@@ -1532,10 +1532,101 @@ def test_pending_execution_registration_refuses_every_identity(chain, monkeypatc
         chain.read("matrix")
 
 
-def test_formal_pins_keep_the_execution_registration_pending():
-    assert approvals.REGISTRATIONS["execution"] is None
-    assert approvals.REGISTRATIONS["scope"]["commit"] == "df3bb765aa50a23d767a5d4ea985d182c584ddd7"
+def test_formal_pins_name_both_registrations_and_the_files_in_this_checkout():
+    """Written out here, not taken from the code: the two additions on main and their bytes."""
+    assert approvals.REGISTRATIONS == {
+        "scope": {
+            "commit": "df3bb765aa50a23d767a5d4ea985d182c584ddd7",
+            "path": "validation/v03-training-profile-amendment.md",
+            "sha256": "c28b92dafabcf34da8fd551a2f33c0ca7ca21c06752ac6c5a2ea689f9a29b9e3",
+        },
+        "execution": {
+            "commit": "111a0fec8a5b0bc2185ff8cb4e3851ac57720b7e",
+            "path": "validation/v03-training-execution-amendment.md",
+            "sha256": "a5ddec0c5c37c0a98e7f26c376b776310265755005bd9410021bd07aec0b65ce",
+        },
+    }
     assert approvals.PROFILES["rtx4070"]["sha256"].startswith("507149c3")
+    checkout = Path(__file__).resolve().parents[2]
+    for record in (*approvals.REGISTRATIONS.values(), *approvals.PROFILES.values()):
+        assert digest((checkout / record["path"]).read_bytes()) == record["sha256"]
+    approvals.checked_identity({**IDENTITY, "registrations": approvals.REGISTRATIONS})
+
+
+def real_history(tmp_path, monkeypatch):
+    """A strict reader over the history of the repository that holds this file.
+
+    The history of HEAD is copied into a local upstream and cloned through a file URL,
+    so nothing outside this machine is asked. Skipped where that history is not
+    complete, as in a shallow checkout.
+    """
+    source = Path(__file__).resolve().parents[2]
+
+    def git(*arguments, cwd):
+        return subprocess.check_output(["git", *arguments], cwd=cwd, env=GIT_ENVIRONMENT).decode()
+
+    try:
+        shallow = git("rev-parse", "--is-shallow-repository", cwd=source).strip()
+        head = git("rev-parse", "HEAD", cwd=source).strip()
+    except (OSError, subprocess.CalledProcessError):
+        pytest.skip("This file is not inside a Git checkout")
+    if shallow != "false":
+        pytest.skip("The surrounding checkout has a shallow history")
+    upstream, clone = tmp_path / "upstream", tmp_path / "clone"
+    upstream.mkdir()
+    git("init", "--quiet", "--template=", "--bare", "-b", "main", cwd=upstream)
+    git("fetch", "--quiet", "--no-tags", str(source), "HEAD:refs/heads/main", cwd=upstream)
+    url = f"file://{upstream}"
+    git("clone", "--quiet", "--template=", url, str(clone), cwd=tmp_path)
+    config = approvals.GIT_CONFIG.replace(approvals.ORIGIN_URL.encode(), url.encode())
+    monkeypatch.setattr(approvals, "GIT_CONFIG", config)
+    reader = approvals._StrictGit(str(clone), EXPECTATION)
+    assert reader.pin_published_main() == head
+    return reader, reader.history()
+
+
+def test_both_registrations_pass_the_identity_check_on_the_real_history(tmp_path, monkeypatch):
+    """The pins as they are in the module, against the commits that are really on main."""
+    git, record = real_history(tmp_path, monkeypatch)
+    pins = approvals.REGISTRATIONS
+    # Written out here: a complete history of this repository holds both additions.
+    added = {
+        "validation/v03-training-profile-amendment.md": (
+            "df3bb765aa50a23d767a5d4ea985d182c584ddd7",
+            "c28b92dafabcf34da8fd551a2f33c0ca7ca21c06752ac6c5a2ea689f9a29b9e3",
+        ),
+        "validation/v03-training-execution-amendment.md": (
+            "111a0fec8a5b0bc2185ff8cb4e3851ac57720b7e",
+            "a5ddec0c5c37c0a98e7f26c376b776310265755005bd9410021bd07aec0b65ce",
+        ),
+    }
+    for path, (commit, sha) in added.items():
+        assert commit in record._commits and record.introduction(path) == commit
+        assert digest(record.blob(commit, path)) == sha
+    assert {pin["path"]: (pin["commit"], pin["sha256"]) for pin in pins.values()} == added
+    for pin in pins.values():
+        # Added once on first-parent main, at the pinned commit, with the pinned bytes.
+        assert record.introduction(pin["path"]) == pin["commit"]
+        assert digest(record.blob(pin["commit"], pin["path"])) == pin["sha256"]
+        assert record.reaches(record.pin, pin["commit"])
+    # What read_tag checks of the identity, with the head of this history as the tagged commit.
+    approvals.verify_tagged_pins(record, record.pin)
+    identity = {
+        "revision": record.pin,
+        "tag_object": record.pin,
+        "build": {**IDENTITY["build"], "commit": record.pin},
+        "profiles": approvals.PROFILES,
+        "registrations": pins,
+    }
+    approvals.verify_identity(record, identity, record.pin, record.pin)
+    # A tag on the commit before the execution registration is refused.
+    before = record._commits[pins["execution"]["commit"]][1][0]
+    with pytest.raises(approvals.AuthorityError, match=BEFORE_TAG_TEXT):
+        approvals.verify_tagged_pins(record, before)
+    assert unusable(git, record)
+
+
+BEFORE_TAG_TEXT = "^Identity: a registration was not merged before the tag$"
 
 
 @pytest.mark.parametrize("change", ("registration-edited", "registration-in-tag", "profile-in-tag"))

@@ -34,7 +34,7 @@ def _compiler_site(owner, line, col, expression):
 
 
 _APPROVALS_PATH = "validation/v03_approvals.py"
-_APPROVALS_SHA256 = "360f93893bf135703d52ee6faa6eaede761e6bb24b191f27ff071a4748889df1"
+_APPROVALS_SHA256 = "0d22b8ef3d6565da69113f6719e57ff5d0956f137c784e9c17628b4aac9acfb5"
 _STRICT_GIT = (
     '["/usr/bin/git", "--no-pager", "-C", self._checkout, "-c", "core.commitGraph=false", '
 )
@@ -91,8 +91,8 @@ APPROVED_SITES = {
         'subprocess.run([ptxas_path, *flags, ptx_file, "-o", cubin_file], '
         "capture_output=True, text=True, check=False)",
     ): (),
-    _strict_git_site("_run", 851, 26, "*arguments", "DEVNULL"): (),
-    _strict_git_site("object", 942, 34, '"cat-file", "--batch"', "PIPE"): (),
+    _strict_git_site("_run", 855, 26, "*arguments", "DEVNULL"): (),
+    _strict_git_site("object", 946, 34, '"cat-file", "--batch"', "PIPE"): (),
 }
 
 
