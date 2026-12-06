@@ -1,0 +1,19 @@
+{
+  "status": "score_approved",
+  "timestamp_utc": "2026-12-06T23:33:57.312499+00:00",
+  "release_sha256": "60ba5804b59f6b8825423d43fbde6414756078aa396a8f070c250ac062a85c32",
+  "score_code_commit": "c43da04b255cddaef99bad9d36e52015f0aa9568",
+  "profiles": {
+    "gb10": {
+      "path": "profiles/gb10-0.23.0.json",
+      "sha256": "f5fa8ecccc7900bf409a2c06f6119fd57c1c915c5d97d537d152335612ab0006"
+    },
+    "rtx4070": {
+      "path": "validation/v03-prediction-profiles/rtx4070-carry-over.json",
+      "sha256": "507149c3f2a56d38eff34eba1561a7a445eb9a35b0b3f1e17c22ab874a84d021"
+    }
+  },
+  "control_ids": [
+    "ldmatrix"
+  ]
+}
