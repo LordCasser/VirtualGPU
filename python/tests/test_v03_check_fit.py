@@ -1551,6 +1551,9 @@ def _build_end_to_end_temp_repo(tmp_path: Path, *, raw_entry: bool = False) -> d
     scope_orig_bytes = scope_path.read_bytes()
     scope_path.unlink()
 
+    # Main already carries the real execution registration; the synthetic one is added later.
+    (repo / SPEC_EXECUTION_REGISTRATION_PATH).unlink(missing_ok=True)
+
     gb10_old_sha = hashlib.sha256((repo / "profiles" / "gb10.json").read_bytes()).hexdigest()
 
     _git(repo, "add", "-A")
