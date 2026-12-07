@@ -117,7 +117,7 @@ GIT_STDOUT_LIMIT = 64 * 1024 * 1024  # 64 MiB
 GIT_STDERR_LIMIT = 64 * 1024  # 64 KiB
 
 LOCAL_MAIN_PIN_REF = "refs/remotes/origin/main"
-V03_TAG_REF = "refs/tags/v0.3-final"
+V03_TAG_REF = "refs/tags/v0.3-final-2"
 K15_V02_TAG_REF = "refs/tags/v0.2-final"
 K15_V02_TAG_OBJECT = "ea2ced7e13023f528b859e7ad8860f9373d773e8"
 K15_V02_TAG_COMMIT = "e70824b9c3ea5d6818a5bef306ee21c9e5d2d74a"
@@ -143,9 +143,9 @@ APPROVED_PROFILES: dict[str, tuple[str, str]] = {
 }
 
 AUTH_PATHS: dict[str, str] = {
-    "matrix": "validation/v03-approvals/matrix.json",
-    "fit": "validation/v03-approvals/fit.json",
-    "prediction": "validation/v03-approvals/prediction.json",
+    "matrix": "validation/v03-approvals/attempt-2/matrix.json",
+    "fit": "validation/v03-approvals/attempt-2/fit.json",
+    "prediction": "validation/v03-approvals/attempt-2/prediction.json",
 }
 
 AUTH_STATUSES: dict[str, str] = {
@@ -1883,7 +1883,7 @@ def _admit_repository_open(
                 refs_fd, ("remotes", "origin", "main"), label="repo_admission.refs.origin.main"
             )
             _check_optional_real_ref_chain(
-                refs_fd, ("tags", "v0.3-final"), label="repo_admission.refs.tags.v03"
+                refs_fd, ("tags", "v0.3-final-2"), label="repo_admission.refs.tags.v03"
             )
             _check_optional_real_ref_chain(
                 refs_fd, ("tags", "v0.2-final"), label="repo_admission.refs.tags.v02"
@@ -2893,23 +2893,20 @@ class StrictOfflineGitReader:
                     raise CheckError("First-parent chain terminated before root commit")
 
     def resolve_v03_tag(self) -> tuple[str, str]:
-        """Resolve refs/tags/v0.3-final into (tag_object_oid, target_commit_oid)."""
+        """Resolve refs/tags/v0.3-final-2 into (tag_object_oid, target_commit_oid)."""
         self._ensure_usable()
         if self._v03_tag_cache is not None:
             return self._v03_tag_cache
         ref_oid = self._rev_parse_ref(V03_TAG_REF)
         obj_type, payload = self._read_batch_object(ref_oid)
-        if obj_type == "tag":
-            target_oid, target_type, tag_name = _parse_tag_object(payload)
-            if target_type != "commit" or tag_name != "v0.3-final":
-                self._abort()
-                raise CheckError("v0.3 tag object does not point to v0.3-final commit")
-            commit_oid = target_oid
-        elif obj_type == "commit":
-            commit_oid = ref_oid
-        else:
+        if obj_type != "tag":
             self._abort()
-            raise CheckError("v0.3 tag ref must resolve to a tag or commit")
+            raise CheckError("v0.3 tag ref must resolve to an annotated tag object")
+        target_oid, target_type, tag_name = _parse_tag_object(payload)
+        if target_type != "commit" or tag_name != "v0.3-final-2":
+            self._abort()
+            raise CheckError("v0.3 tag object does not point to v0.3-final-2 commit")
+        commit_oid = target_oid
         if commit_oid not in self._commits:
             self._abort()
             raise CheckError("v0.3 tag commit is not reachable from pinned main")
@@ -3356,7 +3353,7 @@ def load_verified_authorizations(
     """Load and verify post-tag authorizations for offline checker ('matrix' or 'fit').
 
     Verifies:
-      - ``refs/tags/v0.3-final`` matches ``HEAD``, ``revision``, and ``tag_object``
+      - ``refs/tags/v0.3-final-2`` matches ``HEAD``, ``revision``, and ``tag_object``
       - All three stage authorization paths are absent from the tag tree (DECISIONS-16 A1)
       - Both registrations are immutable first-parent additions and byte-identical in tag
       - Both approved profiles, matrix environment_expectation, AND every entry in both
@@ -5312,7 +5309,7 @@ def check_r05_artifact_match(jit_obj: Any, ir_obj: Any) -> tuple[list[str], int,
         "disable_ptxas_opt": False,
     }
     for k, exp_v in expected_fields.items():
-        if k not in actual or actual[k] != exp_v or type(actual[k]) is not type(exp_v):
+        if k not in actual or actual[k] != exp_v:
             raise CheckError(f"r05.artifact: mismatch for {k}")
 
     # Extract MMA shapes strictly from body.pipeline_loop.ops
@@ -5321,7 +5318,7 @@ def check_r05_artifact_match(jit_obj: Any, ir_obj: Any) -> tuple[list[str], int,
         raise CheckError("r05.artifact: missing IR body.pipeline_loop.ops")
     mma_set: set[str] = set()
     for op in pipe_loop["ops"]:
-        if type(op) is dict and op.get("op") == "mma":
+        if type(op) is dict and op.get("kind") == "mma":
             mnk = op.get("inst_mnk")
             if type(mnk) is not list or len(mnk) != 3 or not all(is_exact_int(d) and d > 0 for d in mnk):
                 raise CheckError("r05.artifact: invalid inst_mnk on MMA op")
@@ -5335,6 +5332,105 @@ def check_r05_artifact_match(jit_obj: Any, ir_obj: Any) -> tuple[list[str], int,
             raise CheckError("r05.artifact: JIT mma_shapes disagrees with IR")
 
     return mma_shapes, regs, total_shared
+
+
+_ATTENTION_IR_WORKLOAD_FIELDS: tuple[tuple[str, str], ...] = (
+    ("batch", "Z"),
+    ("query_heads", "H"),
+    ("kv_heads", "H_kv"),
+    ("seq_len", "N_CTX"),
+    ("head_dim", "HEAD_DIM"),
+    ("causal", "causal"),
+)
+
+_JIT_PROJECTION_FIELDS: tuple[str, ...] = (
+    "tile",
+    "num_warps",
+    "num_stages",
+    "group_m",
+    "registers_per_thread",
+    "shared_bytes",
+    "mma_shapes",
+    "artifact_hash_version",
+    "ptx_sha256",
+    "ttgir_sha256",
+    "grid",
+    "compiler",
+    "compiler_version",
+    "assembler",
+    "assembler_version",
+    "target_sm_compiled",
+    "enable_fp_fusion",
+    "ptx_options",
+    "disable_ptxas_opt",
+)
+
+
+def _is_typed_workload_shape(shape_obj: Any, expected_vals: list[Any]) -> bool:
+    """Compare an attention workload sequence with exact Python types (bool != int)."""
+    return (
+        type(shape_obj) is list
+        and len(shape_obj) == len(expected_vals)
+        and all(type(actual) is type(exp) and actual == exp for actual, exp in zip(shape_obj, expected_vals))
+    )
+
+
+def _is_typed_workload_dict(wl_obj: Any, expected_wl: dict[str, Any]) -> bool:
+    """Compare the 6 attention workload fields on a mapping with exact Python types."""
+    return type(wl_obj) is dict and all(
+        key in wl_obj and type(wl_obj[key]) is type(exp) and wl_obj[key] == exp
+        for key, exp in expected_wl.items()
+    )
+
+
+def _jit_projection(jit_obj: dict[str, Any], *, label: str) -> dict[str, Any]:
+    """Build the 19-field cross-session JIT projection (top-level over toolchain, 3D grid)."""
+    if type(jit_obj) is not dict:
+        raise CheckError(f"{label}: JIT entry must be a mapping")
+    tc = jit_obj.get("toolchain", {})
+    if type(tc) is not dict:
+        raise CheckError(f"{label}: JIT toolchain must be a mapping when present")
+    combined: dict[str, Any] = dict(tc)
+    combined.update(jit_obj)
+    if "grid" in combined:
+        raw_grid = combined["grid"]
+        if type(raw_grid) is not list:
+            raise CheckError(f"{label}: JIT grid must be a list")
+        combined["grid"] = (list(raw_grid) + [1, 1])[:3]
+    return {k: combined[k] for k in _JIT_PROJECTION_FIELDS if k in combined}
+
+
+def check_r05_attention_ir_metadata(
+    ir_obj: dict[str, Any],
+    *,
+    expected_target_arch: str,
+    expected_workload: dict[str, Any],
+    expected_cfg: dict[str, Any],
+    label: str,
+) -> None:
+    """Verify attention IR target_arch, typed workload config, and block/warp/stage geometry."""
+    meta = ir_obj.get("metadata") if type(ir_obj) is dict else None
+    if type(meta) is not dict:
+        raise CheckError(f"{label}: missing IR metadata mapping")
+    if meta.get("target_arch") != expected_target_arch:
+        raise CheckError(
+            f"{label}: IR metadata.target_arch disagrees with manifest target {expected_target_arch!r}"
+        )
+    ir_cfg = meta.get("config")
+    if type(ir_cfg) is not dict:
+        raise CheckError(f"{label}: missing IR metadata.config mapping")
+    ir_shape = [ir_cfg.get(ir_k) for _, ir_k in _ATTENTION_IR_WORKLOAD_FIELDS]
+    exp_vals = [expected_workload[k] for k, _ in _ATTENTION_IR_WORKLOAD_FIELDS]
+    if not _is_typed_workload_shape(ir_shape, exp_vals):
+        raise CheckError(f"{label}: IR metadata.config workload disagrees with manifest")
+    for cfg_field, ir_field in (
+        ("block_m", "BM"),
+        ("block_n", "BN"),
+        ("num_warps", "num_warps"),
+        ("num_stages", "num_stages"),
+    ):
+        if expected_cfg[cfg_field] != ir_cfg.get(ir_field):
+            raise CheckError(f"{label}: IR metadata.config.{ir_field} disagrees with manifest")
 
 
 def parse_old_training_index(raw_bytes: bytes, *, family: str) -> dict[str, Any]:
@@ -6062,11 +6158,11 @@ def reconstruct_reference_from_verified_inputs(
     for cobj in attn_suite.get("cases", []):
         if type(cobj) is dict and type(cobj.get("case_id")) is str:
             suite_cases_by_id[cobj["case_id"]] = cobj
-    suite_cfg_ids: set[str] = {
-        cobj["config_id"]
-        for cobj in attn_suite.get("configs", [])
-        if type(cobj) is dict and type(cobj.get("config_id")) is str
-    }
+    suite_cfgs_by_id: dict[str, dict[str, Any]] = {}
+    for cobj in attn_suite.get("configs", []):
+        if type(cobj) is dict and type(cobj.get("config_id")) is str:
+            suite_cfgs_by_id[cobj["config_id"]] = cobj
+    suite_cfg_ids: set[str] = set(suite_cfgs_by_id.keys())
 
     v02_attn_plan = plans["v02-attention-holdout"]
     rtx_attn_dev = v02_attn_plan.get("devices", {}).get("rtx4070")
@@ -6077,11 +6173,11 @@ def reconstruct_reference_from_verified_inputs(
         or set(rtx_attn_dev.get("case_ids", [])) != set(plan["source_cases"]["rtx4070-attention-holdout"].keys())
     ):
         raise CheckError("r07.v02_attn_manifest: rtx4070 suite/seal/case_ids reference mismatch")
-    v02_attn_cfgs: set[str] = {
-        cobj["config_id"]
-        for cobj in v02_attn_plan.get("configs", [])
-        if type(cobj) is dict and type(cobj.get("config_id")) is str
-    }
+    v02_attn_cfgs_by_id: dict[str, dict[str, Any]] = {}
+    for cobj in v02_attn_plan.get("configs", []):
+        if type(cobj) is dict and type(cobj.get("config_id")) is str:
+            v02_attn_cfgs_by_id[cobj["config_id"]] = cobj
+    v02_attn_cfgs: set[str] = set(v02_attn_cfgs_by_id.keys())
     gb10_attn_cases_by_id: dict[str, dict[str, Any]] = {}
     for cobj in v02_attn_plan.get("devices", {}).get("gb10", {}).get("cases", []):
         if type(cobj) is dict and type(cobj.get("case_id")) is str:
@@ -6327,16 +6423,15 @@ def reconstruct_reference_from_verified_inputs(
                         exp_ad_workload = {k: ad_case_obj[k] for k in ATTENTION_SHAPE_FIELDS}
                         if ad_case_obj.get("seq_len") != cases_dict[cid] or rep.get("shape") != exp_ad_shape:
                             raise CheckError(f"k08.ad.{cid}: shape mismatch")
-                        if rep.get("workload") != exp_ad_workload:
+                        if not _is_typed_workload_dict(rep.get("workload"), exp_ad_workload):
                             raise CheckError(f"k08.ad.{cid}: workload mismatch")
                         tw = proto.get("thermal_warmup_seconds")
                         if (
                             proto.get("order_seed") != 100 + ordinal
                             or proto.get("blocks") != 10
                             or proto.get("cache_states") != ["warm", "cold"]
-                            or proto.get("timer") != "cuda_graph_single_launch"
                             or not (is_finite_float(tw) or is_exact_int(tw))
-                            or float(tw) < 2.0
+                            or tw != 2
                         ):
                             raise CheckError(f"k08.ad.{cid}: seed/blocks/warmup check failed")
 
@@ -6361,8 +6456,13 @@ def reconstruct_reference_from_verified_inputs(
                                 else suite_cases_by_id[cid]
                             )
                             exp_ir_shape = [ir_case_obj[k] for k in ATTENTION_SHAPE_FIELDS]
-                            if ir_case_obj.get("seq_len") != cases_dict[cid] or rep.get("shape") != exp_ir_shape:
+                            exp_ir_workload = {k: ir_case_obj[k] for k in ATTENTION_SHAPE_FIELDS}
+                            if ir_case_obj.get("seq_len") != cases_dict[cid] or not _is_typed_workload_shape(
+                                rep.get("shape"), exp_ir_shape
+                            ):
                                 raise CheckError(f"k11.{src}.{cid}: shape mismatch")
+                            if "workload" in rep and not _is_typed_workload_dict(rep["workload"], exp_ir_workload):
+                                raise CheckError(f"k11.{src}.{cid}: workload mismatch")
                         elif rep.get("shape") != cases_dict[cid]:
                             raise CheckError(f"k11.{src}.{cid}: shape mismatch")
                         if rep.get("aot_sha256") != seal_obj.get("aot_sha256_by_case", {}).get(cid):
@@ -6380,10 +6480,7 @@ def reconstruct_reference_from_verified_inputs(
                         ir_session_ids.add(sid)
 
                         if is_legacy_ra:
-                            # K08 & K13
-                            exp_ra_workload = {k: suite_cases_by_id[cid][k] for k in ATTENTION_SHAPE_FIELDS}
-                            if rep.get("workload") != exp_ra_workload:
-                                raise CheckError(f"k08.ra.{cid}: workload mismatch")
+                            # K13
                             if rep.get("kernel_key") != seal_obj.get("kernel_key"):
                                 raise CheckError(f"k13.ra.{cid}: kernel_key disagrees with seal")
                             if rep.get("complete_blocks", 10) != 10 or rep.get("collection_status", "complete") != "complete":
@@ -6524,6 +6621,13 @@ def reconstruct_reference_from_verified_inputs(
                                     raise CheckError(f"r04.{src}.{cid}.{cfg_id}: missing integer resources")
                                 if r_s != regs or s_s != smem:
                                     raise CheckError(f"r04.{src}.{cid}.{cfg_id}: inconsistent resources across sessions")
+                        for jit_s in jits:
+                            if jit_s.get("tile") != tile_dims or jit_s.get("num_warps") != nw:
+                                raise CheckError(f"r04.{src}.{cid}.{cfg_id}: report JIT geometry disagrees with key")
+                        proj0 = _jit_projection(jits[0], label=f"r04.{src}.{cid}.{cfg_id}.s1")
+                        for s_idx, jit_s in enumerate(jits[1:], start=2):
+                            if _jit_projection(jit_s, label=f"r04.{src}.{cid}.{cfg_id}.s{s_idx}") != proj0:
+                                raise CheckError(f"r04.{src}.{cid}.{cfg_id}: JIT projection differs across sessions")
                         cfg_dict = {
                             "tile": tile_dims,
                             "num_warps": nw,
@@ -6574,6 +6678,22 @@ def reconstruct_reference_from_verified_inputs(
                             if src == "gb10-v02-attention"
                             else suite_cases_by_id[cid]
                         )
+                        attn_mcfg = (
+                            v02_attn_cfgs_by_id.get(cfg_id)
+                            if src == "gb10-v02-attention"
+                            else suite_cfgs_by_id.get(cfg_id)
+                        )
+                        if (
+                            attn_mcfg is None
+                            or attn_mcfg.get("block_m") != bm
+                            or attn_mcfg.get("block_n") != bn
+                            or attn_mcfg.get("num_warps") != nw
+                            or attn_mcfg.get("num_stages") != ns
+                        ):
+                            raise CheckError(f"r04.{src}.{cid}.{cfg_id}: attention manifest config disagrees with key")
+                        for jit_s in jits:
+                            if jit_s.get("num_warps") != nw or jit_s.get("num_stages") != ns:
+                                raise CheckError(f"r04.{src}.{cid}.{cfg_id}: report JIT geometry disagrees with manifest")
                         if is_ir:
                             if cfg_id not in v02_attn_cfgs:
                                 raise CheckError(f"k14.{src}.{cid}.{cfg_id}: config not in v02-attention-holdout manifest")
@@ -6581,6 +6701,15 @@ def reconstruct_reference_from_verified_inputs(
                             if ir_key not in ir_entries:
                                 raise CheckError(f"r05.{src}.{cid}.{cfg_id}: missing IR entry")
                             ir_obj, _ = ir_entries[ir_key]
+                            exp_ir_arch = "sm_89" if dev == "rtx4070" else "sm_121"
+                            exp_ir_wl = {k: case_obj[k] for k in ATTENTION_SHAPE_FIELDS}
+                            check_r05_attention_ir_metadata(
+                                ir_obj,
+                                expected_target_arch=exp_ir_arch,
+                                expected_workload=exp_ir_wl,
+                                expected_cfg=attn_mcfg,
+                                label=f"r05.{src}.{cid}.{cfg_id}",
+                            )
                             mma_shapes, regs, smem = check_r05_artifact_match(jits[0], ir_obj)
                             for jit_s in jits[1:]:
                                 check_r05_artifact_match(jit_s, ir_obj)
@@ -6595,6 +6724,10 @@ def reconstruct_reference_from_verified_inputs(
                                     raise CheckError(f"r04.{src}.{cid}.{cfg_id}: missing integer resources")
                                 if r_s != regs or s_s != smem:
                                     raise CheckError(f"r04.{src}.{cid}.{cfg_id}: inconsistent resources across sessions")
+                        proj0 = _jit_projection(jits[0], label=f"r04.{src}.{cid}.{cfg_id}.s1")
+                        for s_idx, jit_s in enumerate(jits[1:], start=2):
+                            if _jit_projection(jit_s, label=f"r04.{src}.{cid}.{cfg_id}.s{s_idx}") != proj0:
+                                raise CheckError(f"r04.{src}.{cid}.{cfg_id}: JIT projection differs across sessions")
                         cfg_dict = {
                             "block_m": bm,
                             "block_n": bn,

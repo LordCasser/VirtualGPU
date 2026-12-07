@@ -8,6 +8,7 @@ from pathlib import PurePosixPath
 from validation.holdout import sha256
 from validation.v02_inputs import TARGETS
 from validation.v03_approvals import (
+    APPROVALS,
     INDEX_KEYS,
     STAGE_OUTPUTS,
     AuthorityError,
@@ -60,7 +61,7 @@ _FORECAST_MARKER_KEYS = frozenset(
     {"status", "stage", "timestamp_utc", "identity", "deployment_sha256", "authorization"}
 )
 _GEOMETRY_MARKER_KEYS = _FORECAST_MARKER_KEYS | {"forecast_run"}
-_PREDICTION_AUTH_PATH = "validation/v03-approvals/prediction.json"
+_PREDICTION_AUTH_PATH = APPROVALS["prediction"][0]
 
 
 def require_digest(value, label):

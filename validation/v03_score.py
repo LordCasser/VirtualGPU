@@ -17,9 +17,12 @@ from validation.v02_score import (
     verify_reports,
 )
 from validation.v03_approvals import (
+    SCORE_APPROVAL,
+    TAG_REF,
     ScoringAuthority,
     read_scoring_authority,
     read_scoring_run,
+    require_active_tag_target,
 )
 from validation.v03_archives import verify_archives
 from validation.v03_artifacts import (
@@ -57,8 +60,7 @@ from validation.v03_plan import (
 )
 
 FREEZE = "validation/v03-freeze-amendment.json"
-SCORE_APPROVAL = "validation/v03-score-approval.json"
-TAG = "v0.3-final"
+TAG = TAG_REF.removeprefix("refs/tags/")
 CONTROL_IDS = {"ldmatrix"}
 PREDICTION_PROFILES = {
     "gb10": (
@@ -190,8 +192,14 @@ def published_tag_revision():
     tag_ref = f"refs/tags/{TAG}"
     tag = git("rev-parse", "--verify", tag_ref).decode().strip()
     if git("ls-remote", "--exit-code", "origin", tag_ref).decode().split() != [tag, tag_ref]:
-        raise ValueError("The local v0.3 tag differs from the published tag")
-    return git("rev-parse", f"{tag_ref}^{{commit}}").decode().strip()
+        raise ValueError(f"The local {TAG} tag differs from the published tag")
+    kind = git("--no-replace-objects", "cat-file", "-t", tag).decode().strip()
+    payload = git("--no-replace-objects", "cat-file", "tag", tag) if kind == "tag" else b""
+    revision = require_active_tag_target(kind, payload)
+    peeled = git("--no-replace-objects", "rev-parse", f"{tag}^{{commit}}").decode().strip()
+    if revision != peeled:
+        raise ValueError("The annotated tag target differs from the peeled commit")
+    return revision
 
 
 def _verified_freeze_with_authority(main, release, release_sha, root):

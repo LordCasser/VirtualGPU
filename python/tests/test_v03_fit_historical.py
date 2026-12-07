@@ -1541,6 +1541,7 @@ def test_frozen_builders_recompute_both_families_with_new_profile(family, monkey
     (
         None,
         "comparison_fail",
+        "retired_matrix_run",
         "after_changes",
         "fit_failure",
         "replace_matrix",
@@ -1554,6 +1555,7 @@ def test_producer_one_attempt_uses_completed_matrix_and_index(tmp_path, monkeypa
     from types import SimpleNamespace
 
     from validation.v03_approvals import (
+        APPROVALS,
         REGISTRATION_PATHS,
         STAGE_OUTPUTS,
         AuthorityError,
@@ -1638,7 +1640,7 @@ def test_producer_one_attempt_uses_completed_matrix_and_index(tmp_path, monkeypa
         },
     }
     matrix_ref = {
-        "path": "validation/v03-approvals/matrix.json",
+        "path": "validation/v03-approvals/attempt-2/matrix.json",
         "commit": "1" * 40,
         "sha256": "4" * 64,
     }
@@ -1716,6 +1718,22 @@ def test_producer_one_attempt_uses_completed_matrix_and_index(tmp_path, monkeypa
         if replaced in STAGE_OUTPUTS["matrix"]:
             expect_replaced_output("matrix", auth, inputs, matrix_evidence, environment)
             return
+        if failure == "retired_matrix_run":
+            retired = "validation/v03-approvals/matrix.json"
+            active = matrix_ref["path"]
+            with monkeypatch.context() as first_attempt:
+                first_attempt.setitem(APPROVALS, "matrix", (retired, "matrix_approved"))
+                matrix_ref["path"] = retired
+                matrix_run = workflow.produce_stage(
+                    "matrix", auth, inputs, output, matrix_evidence, environment
+                )
+            matrix_ref["path"] = active
+            auth.record = {"matrix_run": matrix_run}
+            with pytest.raises(AuthorityError, match="unexpected authorization reference"):
+                workflow._fit_prerequisites(output, auth, environment)
+            assert not list(pub.glob(".v03-fit-*.started.json"))
+            assert not (pub / "v03-fit-bundle.json").exists()
+            return
         matrix_run = workflow.produce_stage(
             "matrix", auth, inputs, output, matrix_evidence, environment
         )
@@ -1756,7 +1774,7 @@ def test_producer_one_attempt_uses_completed_matrix_and_index(tmp_path, monkeypa
         }
         auth.record = fit_record
         auth.authorization = {
-            "path": "validation/v03-approvals/fit.json",
+            "path": "validation/v03-approvals/attempt-2/fit.json",
             "commit": "2" * 40,
             "sha256": "7" * 64,
         }

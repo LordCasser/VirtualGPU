@@ -407,7 +407,7 @@ def test_tagged_source_binding_detects_missing_import_or_changed_checkout(tmp_pa
             return (b"100644", "synthetic") if path in contents else None
 
         def blob(self, revision, path):
-            if revision == "main" and path == "validation/v03-approvals/matrix.json":
+            if revision == "main" and path == "validation/v03-approvals/attempt-2/matrix.json":
                 return environment.canonical_json(
                     {"fit_code_sha256": fit, "comparison_code_sha256": comparison}
                 )

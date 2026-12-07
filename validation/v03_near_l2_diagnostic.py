@@ -38,6 +38,7 @@ if __name__ != "__main__":
     from validation.holdout import sha256
     from validation.provenance import REPO_ROOT, require_formal_build
     from validation.v02_inputs import DRAWS, SEED, TARGETS
+    from validation.v03_approvals import SCORE_APPROVAL
     from validation.v03_artifacts import (
         ReleaseFailed,
         Releases,
@@ -83,7 +84,6 @@ if __name__ != "__main__":
     )
     from validation.v03_score import (
         PREDICTION_PROFILES,
-        SCORE_APPROVAL,
         TAG,
         published_tag_revision,
         verify_prediction_profiles,
@@ -1022,7 +1022,7 @@ def verify_diagnostic_checkout(
     }
     score_commit = verify_score_approval(main, identity, release, release_sha, revision)
     if require_reviewed_code(score_commit, capture=False) != revision:
-        raise ValueError("Generate geometry only from the clean published v0.3-final checkout")
+        raise ValueError(f"Generate geometry only from the clean published {TAG} checkout")
     verify_prediction_profiles(revision, identity["profiles"])
 
     def read_tagged(commit, path):
@@ -1295,6 +1295,7 @@ def _require_legacy_utc_timestamp(value, label):
 
 def _verify_reviewed_score_code(history, revision, release_raw, score_approval_raw):
     """Verify registered score-approval history chain and require_reviewed_code over SCORE_CODE."""
+    from validation.v03_approvals import SCORE_APPROVAL
     from validation.v03_artifacts import strict_json as _strict_json
     from validation.v03_score_code import SCORE_CODE as _SCORE_CODE
 
@@ -1322,7 +1323,7 @@ def _verify_reviewed_score_code(history, revision, release_raw, score_approval_r
         raise ValueError("Score approval lacks a valid score_code_commit")
 
     plan_commit = history.introduction("validation/v03-manifest-release.json")
-    approved_at = history.introduction("validation/v03-score-approval.json")
+    approved_at = history.introduction(SCORE_APPROVAL)
     if not history.reaches(plan_commit, release_code_commit):
         raise ValueError("Manifest release code_commit is not an ancestor of the plan commit")
     history.require_before(plan_commit, approved_at, "Score approval")
@@ -1342,8 +1343,10 @@ def _verify_reviewed_score_code(history, revision, release_raw, score_approval_r
 
 def _collect_tag_inputs(history, tag_object, revision, checkout):
     """Read required tagged blobs and verify registered score-code review through strict Git."""
+    from validation.v03_approvals import SCORE_APPROVAL
+
     release_raw = history.blob(history.pin, "validation/v03-manifest-release.json")
-    score_approval_raw = history.blob(revision, "validation/v03-score-approval.json")
+    score_approval_raw = history.blob(revision, SCORE_APPROVAL)
     verified_score_commit = _verify_reviewed_score_code(
         history, revision, release_raw, score_approval_raw
     )
@@ -1378,6 +1381,8 @@ def _collect_tag_inputs(history, tag_object, revision, checkout):
 
 def _parse_tagged_plan_and_profile(authority):
     """Validate tagged release, manifests, AOT audit, score approval, and GB10 profile bytes."""
+    from validation.v03_approvals import SCORE_APPROVAL
+
     extra = authority.extra
     pred_record = authority.record
     release_raw = extra["release_raw"]
@@ -1408,7 +1413,7 @@ def _parse_tagged_plan_and_profile(authority):
     score_raw = extra["score_approval_raw"]
     if sha256(score_raw) != pred_record["score_approval_sha256"]:
         raise ValueError("Score approval digest differs from prediction authorization")
-    score_approval = _strict_json_object(score_raw, "validation/v03-score-approval.json")
+    score_approval = _strict_json_object(score_raw, SCORE_APPROVAL)
     score_code_commit = score_approval.get("score_code_commit")
     if (
         type(score_code_commit) is not str

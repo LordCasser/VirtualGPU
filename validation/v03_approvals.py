@@ -64,7 +64,7 @@ GIT_CONFIG = (
     "\tmerge = refs/heads/main\n"
 ).encode()
 MAIN_REF = "refs/remotes/origin/main"
-TAG_REF = "refs/tags/v0.3-final"
+TAG_REF = "refs/tags/v0.3-final-2"
 LEGACY_TAG_REF = "refs/tags/v0.2-final"
 # The published v0.2 tag: its annotated tag object and the commit that it names.
 LEGACY_TAG = {
@@ -83,9 +83,9 @@ REGULAR_MODES = (b"100644", b"100755")
 
 STAGES = ("matrix", "fit", "forecast", "geometry")
 APPROVALS = {
-    "matrix": ("validation/v03-approvals/matrix.json", "matrix_approved"),
-    "fit": ("validation/v03-approvals/fit.json", "fit_approved"),
-    "prediction": ("validation/v03-approvals/prediction.json", "prediction_approved"),
+    "matrix": ("validation/v03-approvals/attempt-2/matrix.json", "matrix_approved"),
+    "fit": ("validation/v03-approvals/attempt-2/fit.json", "fit_approved"),
+    "prediction": ("validation/v03-approvals/attempt-2/prediction.json", "prediction_approved"),
 }
 STAGE_APPROVAL = {
     "matrix": "matrix",
@@ -125,7 +125,7 @@ ROOT_SCHEMA = "v03-root-id-v1"
 ROOT_PURPOSES = ("public_output", "private_evidence")
 
 RELEASE = "validation/v03-manifest-release.json"
-SCORE_APPROVAL = "validation/v03-score-approval.json"
+SCORE_APPROVAL = "validation/v03-score-approval-attempt-2.json"
 FIT_EXPECTATION = "validation/v03-fit-environment.json"
 TOOLCHAIN_EXPECTATION = "validation/v03-prediction-toolchain.json"
 STAGE_EXPECTATION = {
@@ -1234,17 +1234,35 @@ class _History:
 
     @_guarded
     def tag(self):
-        """Resolve the fixed v0.3 tag to its object and commit, which main must contain."""
+        """Resolve v0.3-final-2 to its object and commit, which main must contain."""
         tag_object = self._git.reference(TAG_REF)
         kind, payload = self._git.object(tag_object)
-        revision = tag_object
-        if kind == "tag":
-            revision = self._tag_target(payload)
-        elif kind != "commit":
-            raise AuthorityError("The tag does not name a commit")
-        if not _is(COMMIT, revision) or revision not in self._commits:
+        revision = require_active_tag_target(kind, payload)
+        if revision not in self._commits:
             raise AuthorityError("The tagged commit is absent from pinned main history")
         return tag_object, revision
+
+
+def require_active_tag_target(kind, payload):
+    """Read the commit from the annotated tag object of the second attempt."""
+    if kind != "tag":
+        raise AuthorityError("The active ref must name an annotated tag")
+    headers = payload.partition(b"\n\n")[0].split(b"\n")
+    expected_name = TAG_REF.removeprefix("refs/tags/").encode("ascii")
+    if [line for line in headers if line.startswith(b"tag ")] != [b"tag " + expected_name]:
+        raise AuthorityError("The annotated tag must have exactly one active tag name")
+    targets = [line[7:] for line in headers if line.startswith(b"object ")]
+    types = [line[5:] for line in headers if line.startswith(b"type ")]
+    if (
+        len(targets) != 1
+        or types != [b"commit"]
+        or headers[:2] != [b"object " + targets[0], b"type commit"]
+    ):
+        raise AuthorityError("The tag does not name a commit")
+    revision = targets[0].decode("ascii", "replace")
+    if not _is(COMMIT, revision):
+        raise AuthorityError("The tag does not name a commit")
+    return revision
 
 
 @_guarded

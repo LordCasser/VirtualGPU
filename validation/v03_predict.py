@@ -47,7 +47,7 @@ def verify_prediction_checkout(main, release, release_sha, core):
     }
     code = verify_score_approval(main, identity, release, release_sha, revision)
     if require_reviewed_code(code, capture=False) != revision:
-        raise ValueError("Predict only from the clean published v0.3-final checkout")
+        raise ValueError(f"Predict only from the clean published {TAG} checkout")
     verify_prediction_dependencies()
     verify_prediction_profiles(revision, identity["profiles"])
     build = core.build_info()

@@ -1847,6 +1847,20 @@ def _minimal_geometry_payload(identity, official_sha):
     }
 
 
+def test_geometry_rejects_retired_prediction_reference_with_the_same_digest():
+    from validation.v03_geometry import _verify_prediction_auth_ref
+
+    current = {
+        "commit": "1" * 40,
+        "path": "validation/v03-approvals/attempt-2/prediction.json",
+        "sha256": "2" * 64,
+    }
+    retired_ref = {**current, "path": "validation/v03-approvals/prediction.json"}
+    assert _verify_prediction_auth_ref(current, "Fixture") == current
+    with pytest.raises(v03_approvals.AuthorityError, match="invalid prediction authorization"):
+        _verify_prediction_auth_ref(retired_ref, "Fixture")
+
+
 def test_geometry_forecast_authorization_and_identity_binding_lifecycle():
     import tempfile
 
@@ -1861,7 +1875,7 @@ def test_geometry_forecast_authorization_and_identity_binding_lifecycle():
             identity = _sample_identity()
             auth_ref = {
                 "commit": "1" * 40,
-                "path": "validation/v03-approvals/prediction.json",
+                "path": "validation/v03-approvals/attempt-2/prediction.json",
                 "sha256": "2" * 64,
             }
             forecast_dep = "3" * 64
@@ -1936,7 +1950,7 @@ def test_decisions_19_geometry_forecast_mismatch_rejected_at_create_publish_and_
             forecast_identity = _sample_identity(wheel_sha="7" * 64)
             forecast_auth = {
                 "commit": "1" * 40,
-                "path": "validation/v03-approvals/prediction.json",
+                "path": "validation/v03-approvals/attempt-2/prediction.json",
                 "sha256": "2" * 64,
             }
             forecast_dep = "3" * 64
@@ -2045,7 +2059,7 @@ def test_publish_and_read_geometry_reject_noncanonical_or_mismatched_official_sh
             identity = _sample_identity()
             auth_ref = {
                 "commit": "1" * 40,
-                "path": "validation/v03-approvals/prediction.json",
+                "path": "validation/v03-approvals/attempt-2/prediction.json",
                 "sha256": "2" * 64,
             }
             forecast_dep = "3" * 64
@@ -2625,8 +2639,8 @@ def _build_formal_geometry_env(
         },
     }
     score_approval_raw = canonical_ir(score_approval_doc)
-    write_rel("validation/v03-score-approval.json", score_approval_raw)
-    _git_run(work, "add", "validation/v03-score-approval.json")
+    write_rel("validation/v03-score-approval-attempt-2.json", score_approval_raw)
+    _git_run(work, "add", "validation/v03-score-approval-attempt-2.json")
     _git_run(work, "commit", "-m", "Add score approval")
 
     # 2d. Tag commit (adds toolchain/fit expectations without changing any SCORE_CODE file).
@@ -2681,10 +2695,10 @@ def _build_formal_geometry_env(
         geom_path.write_bytes(geom_path.read_bytes() + b"\n# unreviewed post-approval edit\n")
 
     _git_run(work, "add", ".")
-    _git_run(work, "commit", "-m", "Tag v0.3-final synthetic tree")
+    _git_run(work, "commit", "-m", "Tag v0.3-final-2 synthetic tree")
     tag_commit = _git_run(work, "rev-parse", "HEAD").decode().strip()
-    _git_run(work, "tag", "-a", "v0.3-final", "-m", "Synthetic v0.3-final tag")
-    tag_object = _git_run(work, "rev-parse", "refs/tags/v0.3-final").decode().strip()
+    _git_run(work, "tag", "-a", "v0.3-final-2", "-m", "Synthetic v0.3-final-2 tag")
+    tag_object = _git_run(work, "rev-parse", "refs/tags/v0.3-final-2").decode().strip()
 
     # 3. Build synthetic core wheel with real python/virtualgpu sources + stand-in _core.
     wheel_files = dict(real_vgpu_sources)
@@ -2765,8 +2779,8 @@ def _build_formal_geometry_env(
         "deployment_sha256": matrix_dep_sha,
     }
     matrix_raw = canonical_json(matrix_record)
-    write_rel("validation/v03-approvals/matrix.json", matrix_raw)
-    _git_run(work, "add", "validation/v03-approvals/matrix.json")
+    write_rel("validation/v03-approvals/attempt-2/matrix.json", matrix_raw)
+    _git_run(work, "add", "validation/v03-approvals/attempt-2/matrix.json")
     _git_run(work, "commit", "-m", "Approve matrix")
 
     fit_record = {
@@ -2781,12 +2795,12 @@ def _build_formal_geometry_env(
         "deployment_sha256": fit_dep_sha,
     }
     fit_raw = canonical_json(fit_record)
-    write_rel("validation/v03-approvals/fit.json", fit_raw)
-    _git_run(work, "add", "validation/v03-approvals/fit.json")
+    write_rel("validation/v03-approvals/attempt-2/fit.json", fit_raw)
+    _git_run(work, "add", "validation/v03-approvals/attempt-2/fit.json")
     _git_run(work, "commit", "-m", "Approve fit")
     fit_commit = _git_run(work, "rev-parse", "HEAD").decode().strip()
     fit_auth_ref = {
-        "path": "validation/v03-approvals/fit.json",
+        "path": "validation/v03-approvals/attempt-2/fit.json",
         "commit": fit_commit,
         "sha256": sha256(fit_raw),
     }
@@ -2928,19 +2942,19 @@ def _build_formal_geometry_env(
         "deployments": {"forecast": forecast_dep_sha, "geometry": geometry_dep_sha},
     }
     pred_raw = canonical_json(pred_record)
-    write_rel("validation/v03-approvals/prediction.json", pred_raw)
-    _git_run(work, "add", "validation/v03-approvals/prediction.json")
+    write_rel("validation/v03-approvals/attempt-2/prediction.json", pred_raw)
+    _git_run(work, "add", "validation/v03-approvals/attempt-2/prediction.json")
     _git_run(work, "commit", "-m", "Approve prediction")
     pred_commit = _git_run(work, "rev-parse", "HEAD").decode().strip()
     pred_auth_ref = {
-        "path": "validation/v03-approvals/prediction.json",
+        "path": "validation/v03-approvals/attempt-2/prediction.json",
         "commit": pred_commit,
         "sha256": sha256(pred_raw),
     }
 
     _git_run(work, "push", "origin", "main", "--tags")
     _git_run(base, "clone", origin_url, str(checkout))
-    _git_run(checkout, "checkout", "--quiet", "v0.3-final")
+    _git_run(checkout, "checkout", "--quiet", "v0.3-final-2")
 
     # 8. Seed completed forecast run and IR files in O.
     tag_inband = "mutate_wheel" if mutate_wheel_midrun else "inband"
@@ -3467,9 +3481,11 @@ def test_verify_fit_prerequisites_rejects_invalid_metadata_or_binding_graph(monk
 
         # Reconstruct synthetic Authority view matching the fixture's authorizations.
         matrix_doc = json.loads(
-            _git_run(base / "work", "show", "main:validation/v03-approvals/matrix.json")
+            _git_run(base / "work", "show", "main:validation/v03-approvals/attempt-2/matrix.json")
         )
-        fit_raw = _git_run(base / "work", "show", "main:validation/v03-approvals/fit.json")
+        fit_raw = _git_run(
+            base / "work", "show", "main:validation/v03-approvals/attempt-2/fit.json"
+        )
         fit_doc = json.loads(fit_raw)
         pred_record = deepcopy(fx["pred_record"])
         fit_auth_ref = stage2_doc["authorization"]
@@ -6341,7 +6357,7 @@ def test_decisions_36_geometry_wheel_outside_checkout_cli_strictness_and_output_
                 "    if event == 'open' and isinstance(args[0], (str, bytes)):\n"
                 "        p = os.fsdecode(args[0])\n"
                 "        bn = os.path.basename(p)\n"
-                "        if p.endswith('.whl') or 'wheel' in bn or bn == 'v03-score-approval.json':\n"
+                "        if p.endswith('.whl') or 'wheel' in bn or bn == 'v03-score-approval-attempt-2.json':\n"
                 "            opened.append(p)\n"
                 "sys.addaudithook(hook)\n"
                 "sys.argv = [entry, '--deployment', dep_path]\n"
@@ -6384,7 +6400,9 @@ def test_decisions_36_geometry_wheel_outside_checkout_cli_strictness_and_output_
             ]
 
         def mutate_core_archive_in_checkout(env_doc, b):
-            env_doc["core"]["archive"] = f"{b}/checkout/validation/v03-score-approval.json"
+            env_doc["core"]["archive"] = (
+                f"{b}/checkout/validation/v03-score-approval-attempt-2.json"
+            )
 
         def mutate_dep_root_in_checkout(env_doc, b):
             inside = f"{b}/checkout/vendor/dep-root"

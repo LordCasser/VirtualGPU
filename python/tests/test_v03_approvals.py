@@ -152,9 +152,9 @@ def test_fixed_names_and_limits_are_written_out_here_and_not_taken_from_the_code
     """Other tests build records from these constants. This is where their values are fixed."""
     assert approvals.STAGES == ("matrix", "fit", "forecast", "geometry")
     assert approvals.APPROVALS == {
-        "matrix": ("validation/v03-approvals/matrix.json", "matrix_approved"),
-        "fit": ("validation/v03-approvals/fit.json", "fit_approved"),
-        "prediction": ("validation/v03-approvals/prediction.json", "prediction_approved"),
+        "matrix": ("validation/v03-approvals/attempt-2/matrix.json", "matrix_approved"),
+        "fit": ("validation/v03-approvals/attempt-2/fit.json", "fit_approved"),
+        "prediction": ("validation/v03-approvals/attempt-2/prediction.json", "prediction_approved"),
     }
     assert list(approvals.APPROVALS) == ["matrix", "fit", "prediction"]
     assert approvals.STAGE_APPROVAL == {
@@ -234,13 +234,13 @@ def test_fixed_names_and_limits_are_written_out_here_and_not_taken_from_the_code
     }
     assert (approvals.FIT_EXPECTATION, approvals.TOOLCHAIN_EXPECTATION) == (fit, tools)
     assert approvals.RELEASE == "validation/v03-manifest-release.json"
-    assert approvals.SCORE_APPROVAL == "validation/v03-score-approval.json"
+    assert approvals.SCORE_APPROVAL == "validation/v03-score-approval-attempt-2.json"
     assert approvals.REGISTRATION_PATHS == {
         "scope": "validation/v03-training-profile-amendment.md",
         "execution": "validation/v03-training-execution-amendment.md",
     }
     assert approvals.MAIN_REF == "refs/remotes/origin/main"
-    assert approvals.TAG_REF == "refs/tags/v0.3-final"
+    assert approvals.TAG_REF == "refs/tags/v0.3-final-2"
     assert approvals.LEGACY_TAG_REF == "refs/tags/v0.2-final"
     assert approvals.LEGACY_TAG == {
         "tag_object": "ea2ced7e13023f528b859e7ad8860f9373d773e8",
@@ -835,7 +835,7 @@ def test_history_exists_only_for_the_main_pin_matched_to_the_remote(cloned):
 
 
 def test_path_added_once_is_found_through_merges_and_squashes(repository, monkeypatch):
-    path = "validation/v03-approvals/prediction.json"
+    path = "validation/v03-approvals/attempt-2/prediction.json"
     repository.git("checkout", "--quiet", "-b", "side")
     repository.commit("Draft on a branch", {path: b"draft\n"})
     side = repository.commit("Final on a branch", {path: b"final\n"})
@@ -875,7 +875,7 @@ def test_path_added_once_is_found_through_merges_and_squashes(repository, monkey
     ),
 )
 def test_path_that_was_not_added_exactly_once_is_refused(tmp_path, monkeypatch, change):
-    path = "validation/v03-approvals/prediction.json"
+    path = "validation/v03-approvals/attempt-2/prediction.json"
     repo = Repository(tmp_path)
     if change == "in-root-commit":
         repo.commit("Root", {path: b"record\n"})
@@ -961,7 +961,7 @@ def test_tag_on_a_merged_side_line_is_an_ancestor_but_not_on_the_first_parent_ch
     first = repo.commit("A", {"a.txt": b"a\n"})
     repo.git("checkout", "--quiet", "-b", "release")
     tagged = repo.commit("T", {"t.txt": b"t\n"})
-    repo.git("tag", "-a", "v0.3-final", "-m", "tag")
+    repo.git("tag", "-a", "v0.3-final-2", "-m", "tag")
     repo.git("checkout", "--quiet", "main")
     repo.commit("Main work", {"b.txt": b"b\n"})
     repo.git("merge", "--quiet", "--no-ff", "-m", "M", "release")
@@ -1014,7 +1014,7 @@ def test_missing_or_replaced_objects_anywhere_in_history_are_refused(
     first = repo.commit("A", {"a.txt": b"a\n"})
     repo.git("checkout", "--quiet", "-b", "side")
     side = repo.commit("Side", {"validation/side.txt": b"side\n"})
-    repo.git("tag", "-a", "v0.3-final", "-m", "tag")
+    repo.git("tag", "-a", "v0.3-final-2", "-m", "tag")
     repo.git("checkout", "--quiet", "main")
     repo.commit("Main", {"validation/main.txt": b"main\n"})
     repo.git("merge", "--quiet", "--no-ff", "-m", "M", "side")
@@ -1251,7 +1251,7 @@ def test_stage_timestamp_is_a_format_check_only():
 class Chain:
     """A repository with registrations, profiles, a tag and the three published approvals."""
 
-    def __init__(self, base, monkeypatch):
+    def __init__(self, base, monkeypatch, *, tag_name="v0.3-final-2"):
         self.repo = repo = Repository(base)
         self.monkeypatch = monkeypatch
         repo.commit("Start", {"README.md": b"start\n"})
@@ -1276,8 +1276,8 @@ class Chain:
             approvals.SCORE_APPROVAL: b"score approval\n",
         }
         self.revision = repo.commit("Release", self.bound)
-        repo.git("tag", "-a", "v0.3-final", "-m", "tag")
-        self.tag_object = repo.git("rev-parse", "refs/tags/v0.3-final").strip()
+        repo.git("tag", "-a", tag_name, "-m", "tag")
+        self.tag_object = repo.git("rev-parse", f"refs/tags/{tag_name}").strip()
         self.identity = {
             "revision": self.revision,
             "tag_object": self.tag_object,
@@ -1349,7 +1349,7 @@ class Chain:
     def at_tag(self):
         """The clone with the tagged commit checked out, as matrix and fit require."""
         checkout = self.checkout()
-        self.repo.git("checkout", "--quiet", "v0.3-final", cwd=self.repo.clone)
+        self.repo.git("checkout", "--quiet", "v0.3-final-2", cwd=self.repo.clone)
         return checkout
 
     def open(self):
@@ -1392,6 +1392,88 @@ def test_three_authorizations_are_read_in_order_with_one_identity(chain):
     assert approvals.stage_deployment_sha256("fit", result["fit"][0]) == SHA
 
 
+def test_replacement_tag_keeps_retired_approvals_without_activating_them(tmp_path, monkeypatch):
+    chain = Chain(tmp_path, monkeypatch, tag_name="v0.3-final")
+    old_matrix = "validation/v03-approvals/matrix.json"
+    old_score = "validation/v03-score-approval.json"
+    previous = canonical_json(chain.record("matrix"))
+    first_tag = chain.tag_object
+    chain.revision = chain.repo.commit(
+        "Retain the first attempt in the replacement tree",
+        {old_matrix: previous, old_score: b"first score approval\n"},
+    )
+    chain.repo.git("tag", "-a", "v0.3-final-2", "-m", "second attempt tag")
+    chain.tag_object = chain.repo.git("rev-parse", "refs/tags/v0.3-final-2").strip()
+    assert first_tag != chain.tag_object
+    assert chain.repo.git("rev-parse", "refs/tags/v0.3-final").strip() == first_tag
+    chain.identity.update(revision=chain.revision, tag_object=chain.tag_object)
+    chain.identity["build"]["commit"] = chain.revision
+    assert chain.repo.git("show", f"{chain.revision}:{old_matrix}") == previous.decode()
+    assert chain.repo.git("show", f"{chain.revision}:{old_score}") == "first score approval\n"
+    with pytest.raises(approvals.AuthorityError, match="published record is absent"):
+        chain.read("matrix")
+    chain.publish("matrix")
+    chain.publish("fit")
+    chain.publish("prediction")
+    result = chain.read()
+    assert result["matrix"][0]["tag_object"] == chain.tag_object
+    assert result["matrix"][1]["path"] == "validation/v03-approvals/attempt-2/matrix.json"
+
+
+def test_producer_refuses_a_checkout_with_only_the_first_attempt_tag(tmp_path, monkeypatch):
+    chain = Chain(tmp_path, monkeypatch, tag_name="v0.3-final")
+    checkout = chain.checkout()
+    assert (
+        chain.repo.git("rev-parse", "refs/tags/v0.3-final", cwd=checkout).strip()
+        == chain.tag_object
+    )
+    with pytest.raises(approvals.AuthorityError, match="Git command failed"):
+        approvals.read_tag(checkout)
+
+
+@pytest.mark.parametrize(
+    "target,reason",
+    (
+        ("tag_object", "exactly one active tag name"),
+        ("revision", "must name an annotated tag"),
+    ),
+)
+def test_producer_refuses_an_active_ref_with_a_retired_or_lightweight_object(
+    tmp_path, monkeypatch, target, reason
+):
+    chain = Chain(tmp_path, monkeypatch, tag_name="v0.3-final")
+    chain.repo.git("update-ref", "refs/tags/v0.3-final-2", getattr(chain, target))
+    with pytest.raises(approvals.AuthorityError, match=reason):
+        approvals.read_tag(chain.checkout())
+    assert chain.repo.git("rev-parse", "refs/tags/v0.3-final").strip() == chain.tag_object
+
+
+@pytest.mark.parametrize(
+    "header",
+    (
+        b"",
+        b"tag v0.3-final-2\ntag v0.3-final-2\n",
+        b"tag v0.3-final\ntag v0.3-final-2\n",
+        b"tag v0.3-final-2\r\n",
+    ),
+)
+def test_active_tag_object_requires_one_exact_header(header):
+    commit = b"a" * 40
+    prefix = b"object " + commit + b"\ntype commit\n"
+    body = b"\nFixture message\ntag v0.3-final-2\n"
+    with pytest.raises(approvals.AuthorityError, match="exactly one active tag name"):
+        approvals.require_active_tag_target("tag", prefix + header + body)
+    assert approvals.require_active_tag_target(
+        "tag", prefix + b"tag v0.3-final-2\n" + body
+    ) == commit.decode("ascii")
+
+
+def test_active_tag_object_preserves_commit_header_order():
+    payload = b"type commit\nobject " + b"a" * 40 + b"\ntag v0.3-final-2\n\nFixture\n"
+    with pytest.raises(approvals.AuthorityError, match="does not name a commit"):
+        approvals.require_active_tag_target("tag", payload)
+
+
 @pytest.mark.parametrize(
     "order",
     (
@@ -1423,8 +1505,8 @@ def test_authorization_before_or_at_the_tag_is_refused(tmp_path, monkeypatch):
     path = approvals.APPROVALS["matrix"][0]
     # Move the tag forward to the commit that adds the approval.
     early.publish("matrix")
-    early.repo.git("tag", "-d", "v0.3-final")
-    early.repo.git("tag", "-a", "v0.3-final", "-m", "tag")
+    early.repo.git("tag", "-d", "v0.3-final-2")
+    early.repo.git("tag", "-a", "v0.3-final-2", "-m", "tag")
     git, record, tag_object, revision = early.open()
     assert revision == record.introduction(path)
     with pytest.raises(approvals.AuthorityError, match="already present in the tagged tree"):
@@ -1436,8 +1518,8 @@ def test_authorization_on_a_line_that_does_not_contain_the_tag_is_refused(tmp_pa
     chain = Chain(tmp_path, monkeypatch)
     chain.repo.git("checkout", "--quiet", "-b", "release")
     chain.repo.commit("Later release", {"later.txt": b"later\n"})
-    chain.repo.git("tag", "-d", "v0.3-final")
-    chain.repo.git("tag", "-a", "v0.3-final", "-m", "tag")
+    chain.repo.git("tag", "-d", "v0.3-final-2")
+    chain.repo.git("tag", "-a", "v0.3-final-2", "-m", "tag")
     chain.repo.git("checkout", "--quiet", "main")
     chain.publish("matrix")
     chain.repo.git("merge", "--quiet", "--no-ff", "-m", "Merge release", "release")
@@ -1779,7 +1861,7 @@ def test_prediction_authorization_binds_published_release_approval_and_tool_pins
     chain = Chain(tmp_path, monkeypatch)
     release, approval, pins = b"release\n", b"approval\n", b"pins\n"
     # The score approval and the tool pins are part of the tag. The release precedes it.
-    chain.repo.git("tag", "-d", "v0.3-final")
+    chain.repo.git("tag", "-d", "v0.3-final-2")
     chain.repo.commit(
         "Bind",
         {
@@ -1788,7 +1870,7 @@ def test_prediction_authorization_binds_published_release_approval_and_tool_pins
             approvals.TOOLCHAIN_EXPECTATION: pins,
         },
     )
-    chain.repo.git("tag", "-a", "v0.3-final", "-m", "tag")
+    chain.repo.git("tag", "-a", "v0.3-final-2", "-m", "tag")
     git, record, _, revision = chain.open()
     bound = {
         "release_sha256": digest(release),
@@ -2126,10 +2208,10 @@ def test_tag_is_not_returned_when_any_check_fails(tmp_path, monkeypatch, change)
         repo.commit("Restore", {scope: b"registration scope\n"})
         message = "added exactly once"
     if change == "tag-not-on-main":
-        repo.git("tag", "-d", "v0.3-final")
+        repo.git("tag", "-d", "v0.3-final-2")
         repo.git("checkout", "--quiet", "-b", "side")
         repo.commit("Side", {"side.txt": b"side\n"})
-        repo.git("tag", "-a", "v0.3-final", "-m", "tag")
+        repo.git("tag", "-a", "v0.3-final-2", "-m", "tag")
         repo.git("checkout", "--quiet", "main")
         message = "absent from pinned main history"
     if change == "main-checked-out":
@@ -2395,7 +2477,7 @@ REDIRECTIONS = {
     "refs/tags": "reached through a link",
     "refs/remotes/origin": "reached through a link",
     "refs/remotes/origin/main": "reached through a link",
-    "refs/tags/v0.3-final": "reached through a link",
+    "refs/tags/v0.3-final-2": "reached through a link",
     "refs/tags/v0.2-final": "reached through a link",
 }
 
@@ -2484,7 +2566,7 @@ def test_ordinary_clone_states_are_admitted_and_read(chain, state):
         chain.checkout()
         chain.repo.git("pack-refs", "--all", cwd=clone)
         assert not (clone / ".git/refs/remotes/origin/main").exists()
-        assert not (clone / ".git/refs/tags/v0.3-final").exists()
+        assert not (clone / ".git/refs/tags/v0.3-final-2").exists()
     if state == "gc":
         chain.checkout()
         chain.repo.git("gc", "--quiet", cwd=clone)
@@ -2502,12 +2584,12 @@ def test_no_authorization_may_exist_in_the_tagged_tree(tmp_path, monkeypatch, pr
     """The tag holds an approval path, and main first gains that path after the tag."""
     chain = Chain(tmp_path, monkeypatch)
     repo, path = chain.repo, approvals.APPROVALS[present][0]
-    repo.git("tag", "-d", "v0.3-final")
+    repo.git("tag", "-d", "v0.3-final-2")
     if line == "side-line-merged-later":
         repo.git("checkout", "--quiet", "-b", "release")
     chain.revision = repo.commit("Release that already holds the path", {path: b"early\n"})
-    repo.git("tag", "-a", "v0.3-final", "-m", "tag")
-    chain.tag_object = repo.git("rev-parse", "refs/tags/v0.3-final").strip()
+    repo.git("tag", "-a", "v0.3-final-2", "-m", "tag")
+    chain.tag_object = repo.git("rev-parse", "refs/tags/v0.3-final-2").strip()
     chain.identity.update(revision=chain.revision, tag_object=chain.tag_object)
     chain.identity["build"]["commit"] = chain.revision
     if line == "side-line-merged-later":
@@ -2571,14 +2653,14 @@ def spy_on_json(monkeypatch):
 def prediction_in_tag(chain, raw, at_tag):
     """Move the tag so that its tree already holds the prediction authorization path."""
     repo, path = chain.repo, approvals.APPROVALS["prediction"][0]
-    repo.git("tag", "-d", "v0.3-final")
+    repo.git("tag", "-d", "v0.3-final-2")
     if at_tag:
         chain.revision = repo.commit("Tag that adds the record", {path: raw})
     else:
         repo.commit("Approve early", {path: raw})
         chain.revision = repo.commit("Tag", {"tagged.txt": b"tagged\n"})
-    repo.git("tag", "-a", "v0.3-final", "-m", "tag")
-    chain.tag_object = repo.git("rev-parse", "refs/tags/v0.3-final").strip()
+    repo.git("tag", "-a", "v0.3-final-2", "-m", "tag")
+    chain.tag_object = repo.git("rev-parse", "refs/tags/v0.3-final-2").strip()
     chain.identity.update(revision=chain.revision, tag_object=chain.tag_object)
     chain.identity["build"]["commit"] = chain.revision
 
@@ -2644,7 +2726,7 @@ def test_published_authorization_time_is_checked_by_the_authority_read(
     record["timestamp_utc"] = written
     chain.publish(name, record)
     stage = "forecast" if name == "prediction" else name
-    path = f"validation/v03-approvals/{name}.json"
+    path = f"validation/v03-approvals/attempt-2/{name}.json"
     with pytest.raises(approvals.AuthorityError, match="^" + re.escape(f"{path}: {reason}") + "$"):
         approvals.read_authority(chain.at_tag(), stage)
 
@@ -2883,9 +2965,9 @@ def test_freeze_authority_is_not_returned_when_any_check_fails(chain, monkeypatc
 def test_freeze_with_an_authorization_inside_the_tag_is_refused(tmp_path, monkeypatch):
     chain = Chain(tmp_path, monkeypatch)
     path = approvals.APPROVALS["prediction"][0]
-    chain.repo.git("tag", "-d", "v0.3-final")
+    chain.repo.git("tag", "-d", "v0.3-final-2")
     chain.revision = chain.repo.commit("Release that holds the path", {path: b"early\n"})
-    chain.repo.git("tag", "-a", "v0.3-final", "-m", "tag")
+    chain.repo.git("tag", "-a", "v0.3-final-2", "-m", "tag")
     chain.repo.commit("Remove", remove=[path])
     with pytest.raises(approvals.AuthorityError, match="already present in the tagged tree"):
         approvals.read_authority(chain.checkout(), "freeze")
@@ -4774,7 +4856,7 @@ def test_registration_added_on_main_after_or_beside_the_tag_is_refused(
     raw = f"registration {name}\n".encode()
     # Take the registration out of history again and build the three shapes without it.
     start = repo.git("rev-list", "--max-parents=0", "HEAD").strip()
-    repo.git("tag", "-d", "v0.3-final")
+    repo.git("tag", "-d", "v0.3-final-2")
     repo.git("reset", "--quiet", "--hard", start)
     repo.commit(
         "Profiles", {path_: f"profile {path_}\n".encode() for path_ in PROFILE_PATHS.values()}
@@ -4790,12 +4872,12 @@ def test_registration_added_on_main_after_or_beside_the_tag_is_refused(
     }
     if history_kind == "after-the-tag":
         chain.revision = repo.commit("Release", chain.bound)
-        repo.git("tag", "-a", "v0.3-final", "-m", "tag")
+        repo.git("tag", "-a", "v0.3-final-2", "-m", "tag")
         added = repo.commit(f"Register {name} late", {path: raw})
     elif history_kind == "tag-on-a-line-without-it":
         repo.git("checkout", "--quiet", "-b", "release")
         chain.revision = repo.commit("Release", chain.bound)
-        repo.git("tag", "-a", "v0.3-final", "-m", "tag")
+        repo.git("tag", "-a", "v0.3-final-2", "-m", "tag")
         repo.git("checkout", "--quiet", "main")
         added = repo.commit(f"Register {name}", {path: raw})
         repo.git("merge", "--quiet", "--no-ff", "-m", "Merge release", "release")
@@ -4803,14 +4885,14 @@ def test_registration_added_on_main_after_or_beside_the_tag_is_refused(
         # The tagged line carries the same bytes at the path, added there on its own.
         repo.git("checkout", "--quiet", "-b", "release")
         chain.revision = repo.commit("Release with a copy", {**chain.bound, path: raw})
-        repo.git("tag", "-a", "v0.3-final", "-m", "tag")
+        repo.git("tag", "-a", "v0.3-final-2", "-m", "tag")
         repo.git("checkout", "--quiet", "main")
         added = repo.commit(f"Register {name}", {path: raw})
         repo.git("merge", "--quiet", "--no-ff", "-m", "Merge release", "release")
     pins[name] = {"commit": added, "path": path, "sha256": digest(raw)}
     chain.registrations = pins
     monkeypatch.setattr(approvals, "REGISTRATIONS", pins)
-    chain.tag_object = repo.git("rev-parse", "refs/tags/v0.3-final").strip()
+    chain.tag_object = repo.git("rev-parse", "refs/tags/v0.3-final-2").strip()
     chain.identity.update(revision=chain.revision, tag_object=chain.tag_object, registrations=pins)
     chain.identity["build"]["commit"] = chain.revision
     chain.publish("matrix")
@@ -4833,17 +4915,17 @@ def test_registration_added_in_the_tagged_commit_itself_is_bound_before_the_tag(
     repo, path = chain.repo, approvals.REGISTRATION_PATHS["execution"]
     # Move the tag back onto the commit that adds the execution registration.
     added = chain.registrations["execution"]["commit"]
-    repo.git("tag", "-d", "v0.3-final")
+    repo.git("tag", "-d", "v0.3-final-2")
     repo.git("reset", "--quiet", "--hard", added)
     chain.revision = repo.commit("Bound files", chain.bound)
     repo.git("reset", "--quiet", "--soft", added + "~1")
     chain.revision = repo.commit("Register and release", None)
-    repo.git("tag", "-a", "v0.3-final", "-m", "tag")
+    repo.git("tag", "-a", "v0.3-final-2", "-m", "tag")
     pins = {**chain.registrations, "execution": {**chain.registrations["execution"]}}
     pins["execution"]["commit"] = chain.revision
     chain.registrations = pins
     monkeypatch.setattr(approvals, "REGISTRATIONS", pins)
-    chain.tag_object = repo.git("rev-parse", "refs/tags/v0.3-final").strip()
+    chain.tag_object = repo.git("rev-parse", "refs/tags/v0.3-final-2").strip()
     chain.identity.update(revision=chain.revision, tag_object=chain.tag_object, registrations=pins)
     chain.identity["build"]["commit"] = chain.revision
     chain.publish("matrix")
@@ -5612,6 +5694,31 @@ def test_a_stage_with_an_earlier_marker_or_output_cannot_start(public_root, exis
     with pytest.raises(FileExistsError):
         approvals.reserve_marker(root, "forecast", IDENTITY, "4" * 64, authorization("forecast"))
     assert sorted(os.listdir(directory)) == before
+
+
+@pytest.mark.parametrize("retained", ("marker", "output", "completed-run"))
+def test_second_matrix_attempt_refuses_first_attempt_artifacts(public_root, monkeypatch, retained):
+    root, directory = public_root
+    with monkeypatch.context() as retired:
+        old_path = "validation/v03-approvals/matrix.json"
+        retired.setitem(approvals.APPROVALS, "matrix", (old_path, "matrix_approved"))
+        marker = approvals.reserve_marker(
+            root, "matrix", IDENTITY, "4" * 64, authorization("matrix", "9" * 64)
+        )
+        if retained != "marker":
+            expected = write_outputs(directory, "matrix")
+        if retained == "completed-run":
+            index = approvals.publish_index(root, "matrix", marker, expected)
+            assert approvals.read_run(root, "matrix", index["sha256"]).reference == index
+    if retained == "output":
+        (directory / marker["path"]).unlink()
+    before = {path.name: path.read_bytes() for path in directory.iterdir()}
+    with pytest.raises(FileExistsError, match="already has a marker or outputs"):
+        approvals.reserve_marker(root, "matrix", IDENTITY, "4" * 64, authorization("matrix"))
+    if retained == "completed-run":
+        with pytest.raises(approvals.AuthorityError, match="unexpected authorization reference"):
+            approvals.read_run(root, "matrix", index["sha256"])
+    assert {path.name: path.read_bytes() for path in directory.iterdir()} == before
 
 
 def test_another_stage_does_not_block_and_geometry_binds_the_forecast_index(public_root):
@@ -6404,8 +6511,8 @@ def test_scoring_authority_reuses_the_verified_main_and_requires_pre_freeze_appr
     else:
         message = {
             "wrong-pin": "verified scoring main pin changed",
-            "same-commit": r"validation/v03-approvals/prediction\.json: required Git order",
-            "earlier-freeze": r"validation/v03-approvals/prediction\.json: required Git order",
+            "same-commit": r"validation/v03-approvals/attempt-2/prediction\.json: required Git order",
+            "earlier-freeze": r"validation/v03-approvals/attempt-2/prediction\.json: required Git order",
             "absent-freeze": "absent from pinned main history",
             "malformed-pin": "requires its verified main pin and freeze commit",
             "malformed-freeze": "requires its verified main pin and freeze commit",

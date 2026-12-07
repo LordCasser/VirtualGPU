@@ -30,6 +30,7 @@ from zipfile import ZipFile
 
 if __name__ != "__main__":
     from validation.v03_approvals import (
+        APPROVALS,
         Authority,
         TagAuthority,
         load_deployment,
@@ -1047,7 +1048,6 @@ def _stdlib_module(origin, roots):
             raise ValueError("Standard-library module path is not a regular file")
 
 
-_MATRIX_AUTHORIZATION = "validation/v03-approvals/matrix.json"
 _FREEZE_V02 = "validation/v02-freeze-amendment.json"
 _LEGACY_SEALS = (
     "validation/attention-holdout-seal.json",
@@ -1124,7 +1124,7 @@ class _HistoricalGitEvidence:
 def _tagged_source_bindings(checkout, history, revision):
     """Compare both authorized maps with the tag and the producer closure."""
     bindings = tagged_fit_sources(checkout, history, revision)
-    record = read_canonical(history.blob(history.pin, _MATRIX_AUTHORIZATION))
+    record = read_canonical(history.blob(history.pin, APPROVALS["matrix"][0]))
     fit = record["fit_code_sha256"]
     comparison = record["comparison_code_sha256"]
     if bindings["fit"] != fit:

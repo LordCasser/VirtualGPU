@@ -1,6 +1,8 @@
 """Exercise v0.3 scoring bindings with synthetic artifacts only."""
 
 import json
+from pathlib import Path
+from subprocess import CalledProcessError
 
 import pytest
 
@@ -12,6 +14,54 @@ OTHER_COMMIT = "6" * 40
 SCORE_COMMIT = "2" * 40
 TAG_COMMIT = "3" * 40
 FREEZE_SHA = "4" * 64
+
+
+@pytest.mark.parametrize("second_tag", ("missing", "active", "retired-object", "lightweight"))
+def test_scoring_resolves_only_the_second_attempt_tag(tmp_path, monkeypatch, second_tag):
+    from subprocess import check_output
+
+    def git(*args):
+        return check_output(
+            [
+                "git",
+                "-c",
+                "user.name=Fixture",
+                "-c",
+                "user.email=fixture@example.invalid",
+                "-c",
+                "commit.gpgsign=false",
+                "-c",
+                "tag.gpgSign=false",
+                *args,
+            ],
+            cwd=tmp_path,
+        )
+
+    git("init", "--quiet", "--template=", "-b", "main")
+    git("remote", "add", "origin", tmp_path.as_uri())
+    git("commit", "--quiet", "--allow-empty", "-m", "First attempt")
+    git("tag", "-a", "v0.3-final", "-m", "Prior evidence")
+    first = git("rev-parse", "refs/tags/v0.3-final").strip()
+    git("commit", "--quiet", "--allow-empty", "-m", "Second attempt")
+    monkeypatch.setattr(v03_score, "git", git)
+    if second_tag == "active":
+        git("tag", "-a", "v0.3-final-2", "-m", "Active stage tag")
+        assert v03_score.published_tag_revision() == git("rev-parse", "HEAD").decode().strip()
+    elif second_tag == "missing":
+        with pytest.raises(CalledProcessError) as caught:
+            v03_score.published_tag_revision()
+        assert caught.value.cmd[-3:] == ["rev-parse", "--verify", "refs/tags/v0.3-final-2"]
+    else:
+        target = first.decode() if second_tag == "retired-object" else "HEAD"
+        reason = (
+            "exactly one active tag name"
+            if second_tag == "retired-object"
+            else "must name an annotated tag"
+        )
+        git("update-ref", "refs/tags/v0.3-final-2", target)
+        with pytest.raises(ValueError, match=reason):
+            v03_score.published_tag_revision()
+    assert git("rev-parse", "refs/tags/v0.3-final").strip() == first
 
 
 @pytest.mark.parametrize("change", (None, "path", "profile", "bytes"))
@@ -129,7 +179,11 @@ def test_score_code_gate_before_profile_or_report_access(monkeypatch, tmp_path, 
             ): f"A\t{v03_score.SCORE_APPROVAL}\n",
             ("rev-parse", "--verify", tag_ref): f"{TAG_COMMIT}\n",
             ("ls-remote", "--exit-code", "origin", tag_ref): f"{TAG_COMMIT}\t{tag_ref}\n",
-            ("rev-parse", f"{tag_ref}^{{commit}}"): f"{TAG_COMMIT}\n",
+            ("--no-replace-objects", "cat-file", "-t", TAG_COMMIT): "tag\n",
+            ("--no-replace-objects", "cat-file", "tag", TAG_COMMIT): (
+                f"object {TAG_COMMIT}\ntype commit\ntag v0.3-final-2\n\nFixture\n"
+            ),
+            ("--no-replace-objects", "rev-parse", f"{TAG_COMMIT}^{{commit}}"): f"{TAG_COMMIT}\n",
             ("log", "--first-parent", "--format=%H", "main", "--", v03_score.SCORE_APPROVAL): (
                 f"{OTHER_COMMIT}\n{APPROVAL_COMMIT}\n"
                 if change == "edited-approval"
@@ -171,7 +225,7 @@ def test_score_code_gate_before_profile_or_report_access(monkeypatch, tmp_path, 
         v03_score.verified_freeze("main", {"code_commit": SCORE_COMMIT}, "release-digest", tmp_path)
 
 
-@pytest.mark.parametrize("mutation", ("edit-revert", "rename", "delete-recreate"))
+@pytest.mark.parametrize("mutation", ("edit-revert", "rename", "delete-recreate", "retired-path"))
 def test_published_approval_history(monkeypatch, tmp_path, mutation):
     import json
     from subprocess import check_output
@@ -192,6 +246,10 @@ def test_published_approval_history(monkeypatch, tmp_path, mutation):
     git("add", "--", v03_score.PLAN)
     git("commit", "--quiet", "-m", "Release fixture")
     release = {"code_commit": revision()}
+    if mutation == "retired-path":
+        source = tmp_path / "validation/v03_score.py"
+        source.write_bytes(Path(v03_score.__file__).read_bytes())
+        git("add", "--", "validation/v03_score.py")
     git("commit", "--quiet", "--allow-empty", "-m", "Reviewed scoring tree")
     score_commit = revision()
     freeze = {
@@ -208,6 +266,24 @@ def test_published_approval_history(monkeypatch, tmp_path, mutation):
     raw = json.dumps(approval).encode()
     freeze["score_approval_sha256"] = sha256(raw)
     path = tmp_path / v03_score.SCORE_APPROVAL
+    monkeypatch.setattr(v03_plan, "REPO_ROOT", tmp_path)
+    monkeypatch.setattr(v03_score, "git", git)
+
+    if mutation == "retired-path":
+        retired = "validation/v03-score-approval.json"
+        (tmp_path / retired).write_bytes(raw)
+        git("add", "--", retired)
+        git("commit", "--quiet", "-m", "Retain first-attempt approval")
+        git("commit", "--quiet", "--allow-empty", "-m", "Replacement tagged tree")
+        tagged = revision()
+        assert git("show", f"{tagged}:{retired}") == raw
+        with pytest.raises(CalledProcessError) as caught:
+            v03_score.verify_score_approval("main", freeze, release, FREEZE_SHA, tagged)
+        assert caught.value.cmd[-2:] == [
+            "show",
+            "main:validation/v03-score-approval-attempt-2.json",
+        ]
+        return
 
     def commit_bytes(data, message):
         path.write_bytes(data)
@@ -217,8 +293,6 @@ def test_published_approval_history(monkeypatch, tmp_path, mutation):
     commit_bytes(raw, "Introduce approval")
     git("commit", "--quiet", "--allow-empty", "-m", "Tagged tree fixture without a tag")
     tagged = revision()
-    monkeypatch.setattr(v03_plan, "REPO_ROOT", tmp_path)
-    monkeypatch.setattr(v03_score, "git", git)
     assert (
         v03_score.verify_score_approval("main", freeze, release, FREEZE_SHA, tagged) == score_commit
     )

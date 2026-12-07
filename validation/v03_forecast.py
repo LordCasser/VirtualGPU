@@ -327,6 +327,7 @@ def _require_legacy_utc_timestamp(value, label):
 
 def _verify_reviewed_score_code(history, revision, release_raw, score_approval_raw):
     """Verify registered score-approval history chain and unchanged SCORE_CODE via strict Git."""
+    from validation.v03_approvals import SCORE_APPROVAL
     from validation.v03_artifacts import strict_json as _strict_json
     from validation.v03_score_code import SCORE_CODE as _SCORE_CODE
 
@@ -354,7 +355,7 @@ def _verify_reviewed_score_code(history, revision, release_raw, score_approval_r
         raise ValueError("Score approval lacks a valid score_code_commit")
 
     plan_commit = history.introduction("validation/v03-manifest-release.json")
-    approved_at = history.introduction("validation/v03-score-approval.json")
+    approved_at = history.introduction(SCORE_APPROVAL)
     if not history.reaches(plan_commit, release_code_commit):
         raise ValueError("Manifest release code_commit is not an ancestor of the plan commit")
     history.require_before(plan_commit, approved_at, "Score approval")
@@ -374,10 +375,11 @@ def _verify_reviewed_score_code(history, revision, release_raw, score_approval_r
 
 def _collect_forecast_tag_inputs(history, tag_object, revision, checkout):
     """Read required tagged blobs and verify score-code review chain through strict Git."""
+    from validation.v03_approvals import SCORE_APPROVAL
     from validation.v03_score_code import SCORE_CODE as _SCORE_CODE
 
     release_raw = history.blob(history.pin, "validation/v03-manifest-release.json")
-    score_approval_raw = history.blob(revision, "validation/v03-score-approval.json")
+    score_approval_raw = history.blob(revision, SCORE_APPROVAL)
     verified_score_commit = _verify_reviewed_score_code(
         history, revision, release_raw, score_approval_raw
     )

@@ -118,7 +118,7 @@ SPEC_GIT_CONFIG_BYTES = (
     "\tmerge = refs/heads/main\n"
 ).encode("ascii")
 SPEC_LOCAL_MAIN_PIN_REF = "refs/remotes/origin/main"
-SPEC_V03_TAG_REF = "refs/tags/v0.3-final"
+SPEC_V03_TAG_REF = "refs/tags/v0.3-final-2"
 SPEC_K15_V02_TAG_REF = "refs/tags/v0.2-final"
 SPEC_K15_V02_TAG_OBJECT = "ea2ced7e13023f528b859e7ad8860f9373d773e8"
 SPEC_K15_V02_TAG_COMMIT = "e70824b9c3ea5d6818a5bef306ee21c9e5d2d74a"
@@ -147,9 +147,9 @@ SPEC_APPROVED_PROFILES: dict[str, tuple[str, str]] = {
     ),
 }
 SPEC_AUTH_PATHS: dict[str, str] = {
-    "matrix": "validation/v03-approvals/matrix.json",
-    "fit": "validation/v03-approvals/fit.json",
-    "prediction": "validation/v03-approvals/prediction.json",
+    "matrix": "validation/v03-approvals/attempt-2/matrix.json",
+    "fit": "validation/v03-approvals/attempt-2/fit.json",
+    "prediction": "validation/v03-approvals/attempt-2/prediction.json",
 }
 SPEC_STAGE_OUTPUT_NAMES: dict[str, list[str]] = {
     "matrix": [
@@ -1315,8 +1315,10 @@ def test_catfile_batch_multiplex_trailing_stdout_deadlocks_and_exception_masking
         reader._batch.read_object(c2)
 
     # G7c: duplicate tag header rejected
-    dup_tag = f"object {'1' * 40}\nobject {'2' * 40}\ntype commit\ntag v0.3-final\n\nmsg\n".encode(
-        "ascii"
+    dup_tag = (
+        f"object {'1' * 40}\nobject {'2' * 40}\ntype commit\ntag v0.3-final-2\n\nmsg\n".encode(
+            "ascii"
+        )
     )
     with pytest.raises(entry.CheckError, match="Duplicate object header"):
         entry._parse_tag_object(dup_tag)
@@ -1704,7 +1706,7 @@ def _build_end_to_end_temp_repo(tmp_path: Path, *, raw_entry: bool = False) -> d
         _git(repo, "commit", "-m", "pin checker part 1 and synthetic roots")
 
     tag_commit = _git(repo, "rev-parse", "HEAD")
-    _git(repo, "tag", "-a", "v0.3-final", "-m", "synthetic v0.3-final", tag_commit)
+    _git(repo, "tag", "-a", "v0.3-final-2", "-m", "synthetic v0.3-final-2", tag_commit)
     tag_obj = _git(repo, "rev-parse", "--verify", SPEC_V03_TAG_REF)
 
     cmp_map = {
@@ -2921,7 +2923,7 @@ def test_im02_auth_paths_present_in_tag_rejected(tmp_path: Path, auth_stage: str
     t_commit = _commit_file(
         repo, SPEC_AUTH_PATHS[auth_stage], b'{"in_tag":true}\n', f"add {auth_stage}"
     )
-    _git(repo, "tag", "-a", "v0.3-final", "-m", "side tag", t_commit)
+    _git(repo, "tag", "-a", "v0.3-final-2", "-m", "side tag", t_commit)
     _git(repo, "checkout", "main")
     _git(repo, "merge", "--no-ff", "side", "-m", "merge side")
     _pin_local_main(repo)
@@ -3261,7 +3263,7 @@ def test_decisions23_a2_registration_must_be_ancestor_of_tag(tmp_path: Path):
     )
     _git(r1, "commit", "-m", "side tag tree")
     side_tag_c = _git(r1, "rev-parse", "HEAD")
-    _git(r1, "tag", "-f", "-a", "v0.3-final", "-m", "side tag", side_tag_c)
+    _git(r1, "tag", "-f", "-a", "v0.3-final-2", "-m", "side tag", side_tag_c)
     side_tag_obj = _git(r1, "rev-parse", "--verify", SPEC_V03_TAG_REF)
 
     _git(r1, "checkout", "main")
@@ -3330,7 +3332,7 @@ def test_b1_k02_k04_k05_git_history_and_tag_guards(tmp_path: Path, monkeypatch: 
     r_k04 = tmp_path / "k04_repo"
     _init_formal_temp_repo(r_k04)
     tc1 = _commit_file(r_k04, "a.txt", b"1\n", "c1")
-    _git(r_k04, "tag", "-a", "v0.3-final", "-m", "v0.3-final", tc1)
+    _git(r_k04, "tag", "-a", "v0.3-final-2", "-m", "v0.3-final-2", tc1)
     tc2 = _commit_file(r_k04, "b.txt", b"2\n", "c2")
     _pin_local_main(r_k04, tc2)
     # HEAD is at tc2 != tc1
@@ -3346,7 +3348,7 @@ def test_b1_k02_k04_k05_git_history_and_tag_guards(tmp_path: Path, monkeypatch: 
     _pin_local_main(r_k05, m1)
     _git(r_k05, "checkout", "-b", "unmerged")
     u1 = _commit_file(r_k05, "u.txt", b"u\n", "u1")
-    _git(r_k05, "tag", "-a", "v0.3-final", "-m", "unmerged tag", u1)
+    _git(r_k05, "tag", "-a", "v0.3-final-2", "-m", "unmerged tag", u1)
     _git(r_k05, "checkout", "--detach", u1)
     r5 = entry.StrictOfflineGitReader(str(r_k05), git_pin=git_pin)
     with pytest.raises(entry.CheckError, match="not reachable from pinned main"):
@@ -3367,7 +3369,7 @@ def test_b1_k07_k09_k10_k36_authorization_registration_and_profile_guards(tmp_pa
     _git(r7, "checkout", "-b", "tag_side")
     _commit_file(r7, "side_only.txt", b"s\n", "side commit")
     new_tag_c = _git(r7, "rev-parse", "HEAD")
-    _git(r7, "tag", "-f", "-a", "v0.3-final", "-m", "side tag", new_tag_c)
+    _git(r7, "tag", "-f", "-a", "v0.3-final-2", "-m", "side tag", new_tag_c)
     new_tag_obj = _git(r7, "rev-parse", "--verify", SPEC_V03_TAG_REF)
     _git(r7, "checkout", "main")
     m_auth7 = copy.deepcopy(ctx7["matrix_auth"])
@@ -3396,7 +3398,7 @@ def test_b1_k07_k09_k10_k36_authorization_registration_and_profile_guards(tmp_pa
         "tamper exec reg in tag",
     )
     tag9_c = _git(r9, "rev-parse", "HEAD")
-    _git(r9, "tag", "-f", "-a", "v0.3-final", "-m", "tag9", tag9_c)
+    _git(r9, "tag", "-f", "-a", "v0.3-final-2", "-m", "tag9", tag9_c)
     tag9_obj = _git(r9, "rev-parse", "--verify", SPEC_V03_TAG_REF)
     _git(r9, "checkout", "main")
     _git(
@@ -3442,7 +3444,7 @@ def test_b1_k07_k09_k10_k36_authorization_registration_and_profile_guards(tmp_pa
     _git(r36, "reset", "--hard", str(ctx36["tag_commit"]))
     _commit_file(r36, SPEC_APPROVED_PROFILES["gb10"][0], b'{"tampered":true}\n', "tamper profile")
     tag36_c = _git(r36, "rev-parse", "HEAD")
-    _git(r36, "tag", "-f", "-a", "v0.3-final", "-m", "tag36", tag36_c)
+    _git(r36, "tag", "-f", "-a", "v0.3-final-2", "-m", "tag36", tag36_c)
     tag36_obj = _git(r36, "rev-parse", "--verify", SPEC_V03_TAG_REF)
     m_auth36 = copy.deepcopy(ctx36["matrix_auth"])
     m_auth36["revision"] = tag36_c
@@ -4263,7 +4265,7 @@ def test_ex_repo_admission_catfile_and_object_parsers(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ):
     """Covers admission edge cases, _CatFileBatch protocol/close guards, and commit/tag/tree parsers."""
-    # Admission: .git/info file, .git/refs/remotes file, .git/refs/tags/v0.3-final symlink, v0.2-final symlink, packed-refs symlink
+    # Admission: .git/info file, .git/refs/remotes file, .git/refs/tags/v0.3-final-2 symlink, v0.2-final symlink, packed-refs symlink
     for kind, pat in (
         ("info_file", "must be a real non-symlink directory"),
         ("remotes_file", "must be a real non-symlink directory"),
@@ -4283,7 +4285,7 @@ def test_ex_repo_admission_catfile_and_object_parsers(
         elif kind == "ref_is_dir":
             (r / ".git" / "refs" / "remotes" / "origin" / "main").mkdir(parents=True)
         elif kind == "v03_tag_symlink":
-            (r / ".git" / "refs" / "tags" / "v0.3-final").symlink_to("/nonexistent")
+            (r / ".git" / "refs" / "tags" / "v0.3-final-2").symlink_to("/nonexistent")
         elif kind == "v02_tag_symlink":
             (r / ".git" / "refs" / "tags" / "v0.2-final").symlink_to("/nonexistent")
         elif kind == "packed_refs_symlink":
@@ -4448,14 +4450,14 @@ def test_ex_git_reader_and_ref_guards(tmp_path: Path, monkeypatch: pytest.Monkey
     blob_oid = hashlib.sha1(b"blob 2\0a\n").hexdigest()
     _git(r_tag, "update-ref", SPEC_V03_TAG_REF, blob_oid)
     rd_t1 = entry.StrictOfflineGitReader(str(r_tag), git_pin=git_pin)
-    with pytest.raises(entry.CheckError, match="must resolve to a tag or commit"):
+    with pytest.raises(entry.CheckError, match="must resolve to an annotated tag object"):
         rd_t1.resolve_v03_tag()
 
     _git(r_tag, "tag", "-a", "wrong-v03-name", "-m", "m", tc1)
     wrong_t = _git(r_tag, "rev-parse", "--verify", "refs/tags/wrong-v03-name")
     _git(r_tag, "update-ref", SPEC_V03_TAG_REF, wrong_t)
     rd_t2 = entry.StrictOfflineGitReader(str(r_tag), git_pin=git_pin)
-    with pytest.raises(entry.CheckError, match="does not point to v0.3-final commit"):
+    with pytest.raises(entry.CheckError, match="does not point to v0.3-final-2 commit"):
         rd_t2.resolve_v03_tag()
 
     # K15 tag pointing to unreachable commit
@@ -8436,7 +8438,7 @@ def test_p2_c2_input_gates_and_historical_primitives(tmp_path: Path):
         },
         "resources": {"registers_per_thread": 64, "static_smem_bytes": 4096},
         "launch": {"grid": [16, 1, 1], "dynamic_smem_bytes": 1024},
-        "body": {"pipeline_loop": {"ops": [{"op": "mma", "inst_mnk": [16, 8, 16]}]}},
+        "body": {"pipeline_loop": {"ops": [{"kind": "mma", "inst_mnk": [16, 8, 16]}]}},
     }
     jit_obj = {
         "status": "ok",
@@ -9652,13 +9654,49 @@ def _build_synthetic_9source_env(
         h = sum(ord(ch) for ch in cfg_id)
         return (64 if h % 2 == 0 else 48, 4096 if h % 3 == 0 else 8192)
 
+    suite_cases_by_id = {c["case_id"]: c for c in git_ev["plans"]["attention-suite"]["cases"]}
+    gb10_attn_cases_by_id = {
+        c["case_id"]: c
+        for c in git_ev["plans"]["v02-attention-holdout"]["devices"]["gb10"]["cases"]
+    }
+    gemm_cfg_pool = [c["config_id"] for c in git_ev["plans"]["v02-gemm-holdout"]["configs"]]
+
     ir_configs_by_cohort_case: dict[tuple[str, str], list[str]] = {}
     for line in tsv_lines[1:]:
         cohort, cid, cfg_id, _orig_sha = line.split("\t")
         ir_configs_by_cohort_case.setdefault((cohort, cid), []).append(cfg_id)
         ir_regs, ir_smem = _synth_res(cfg_id)
+        ir_arch = "sm_121" if cohort.startswith("gb10") else "sm_89"
+        if cohort.endswith("-attention"):
+            bm, bn, nw, ns = entry._decode_attn_cfg_id(cfg_id)
+            cobj = (
+                gb10_attn_cases_by_id[cid] if cohort.startswith("gb10") else suite_cases_by_id[cid]
+            )
+            ir_cfg_meta: dict[str, object] = {
+                "BM": bm,
+                "BN": bn,
+                "H": cobj["query_heads"],
+                "HEAD_DIM": cobj["head_dim"],
+                "H_kv": cobj["kv_heads"],
+                "N_CTX": cobj["seq_len"],
+                "Z": cobj["batch"],
+                "causal": cobj["causal"],
+                "num_stages": ns,
+                "num_warps": nw,
+            }
+        else:
+            tile_dims, nw, ns, gm = entry._decode_gemm_cfg_id(cfg_id)
+            ir_cfg_meta = {
+                "BM": tile_dims[0],
+                "BN": tile_dims[1],
+                "BK": tile_dims[2],
+                "GROUP_M": gm,
+                "num_stages": ns,
+                "num_warps": nw,
+            }
         ir_obj = {
             "metadata": {
+                "target_arch": ir_arch,
                 "toolchain": {
                     "artifact_hash_version": "2",
                     "ptx_sha256": "a" * 64,
@@ -9667,13 +9705,13 @@ def _build_synthetic_9source_env(
                     "compiler_version": "3.9.0",
                     "assembler": "ptxas",
                     "assembler_version": "12.8",
-                    "target_sm_compiled": "sm_121" if cohort.startswith("gb10") else "sm_89",
+                    "target_sm_compiled": ir_arch,
                 },
-                "config": {"enable_fp_fusion": True, "ptx_options": None},
+                "config": ir_cfg_meta,
             },
             "resources": {"registers_per_thread": ir_regs, "static_smem_bytes": ir_smem},
             "launch": {"grid": [16, 1, 1], "dynamic_smem_bytes": 0},
-            "body": {"pipeline_loop": {"ops": [{"op": "mma", "inst_mnk": [16, 8, 16]}]}},
+            "body": {"pipeline_loop": {"ops": [{"kind": "mma", "inst_mnk": [16, 8, 16]}]}},
         }
         rel = f"ir/{cohort}/{cid}/{cfg_id}.json"
         fp = ir_root / rel
@@ -9696,13 +9734,6 @@ def _build_synthetic_9source_env(
     old_gemm_file_shas: dict[str, str] = {}
     old_attn_file_shas: dict[str, str] = {}
     file_digests: list[tuple[str, str]] = []
-
-    suite_cases_by_id = {c["case_id"]: c for c in git_ev["plans"]["attention-suite"]["cases"]}
-    gb10_attn_cases_by_id = {
-        c["case_id"]: c
-        for c in git_ev["plans"]["v02-attention-holdout"]["devices"]["gb10"]["cases"]
-    }
-    gemm_cfg_pool = [c["config_id"] for c in git_ev["plans"]["v02-gemm-holdout"]["configs"]]
 
     def _gemm_cfgs_for(src: str, cid: str, idx: int) -> list[str]:
         if src in ("rtx4070-v02-gemm", "gb10-v02-gemm"):
@@ -9783,7 +9814,7 @@ def _build_synthetic_9source_env(
                         cfgs_map[cfg_id] = {"status": "launch_failed"}
                     for cfg_id in elig_cfgs:
                         c_regs, c_smem = _synth_res(cfg_id)
-                        cfgs_map[cfg_id] = {
+                        jit_entry: dict[str, object] = {
                             "status": "ok",
                             "artifact_hash_version": "2",
                             "ptx_sha256": "a" * 64,
@@ -9801,6 +9832,17 @@ def _build_synthetic_9source_env(
                             "disable_ptxas_opt": False,
                             "mma_shapes": ["16x8x16"],
                         }
+                        if fam == "gemm":
+                            g_tile, g_nw, g_ns, g_gm = entry._decode_gemm_cfg_id(cfg_id)
+                            jit_entry["tile"] = g_tile
+                            jit_entry["num_warps"] = g_nw
+                            jit_entry["num_stages"] = g_ns
+                            jit_entry["group_m"] = g_gm
+                        else:
+                            _a_bm, _a_bn, a_nw, a_ns = entry._decode_attn_cfg_id(cfg_id)
+                            jit_entry["num_warps"] = a_nw
+                            jit_entry["num_stages"] = a_ns
+                        cfgs_map[cfg_id] = jit_entry
 
                     samples: list[dict[str, object]] = []
                     for cfg_id in elig_cfgs:
@@ -9862,7 +9904,9 @@ def _build_synthetic_9source_env(
                             "timer": "cuda_graph_single_launch",
                             "l2_bytes": 37748736,
                             "eviction_bytes": 134217728,
-                            "thermal_warmup_seconds": 60,
+                            "thermal_warmup_seconds": 2
+                            if src == "rtx4070-attention-development"
+                            else 60,
                         },
                         "configs": cfgs_map,
                         "samples": samples,
@@ -12878,7 +12922,7 @@ def test_p2_b1_unit_reconstruction_primitives_and_git_evidence(
         },
         "resources": {"registers_per_thread": 64, "static_smem_bytes": 4096},
         "launch": {"grid": [16, 1, 1], "dynamic_smem_bytes": 0},
-        "body": {"pipeline_loop": {"ops": [{"op": "mma", "inst_mnk": [16, 8, 16]}]}},
+        "body": {"pipeline_loop": {"ops": [{"kind": "mma", "inst_mnk": [16, 8, 16]}]}},
     }
     assert entry.check_r05_artifact_match(valid_jit, valid_ir) == (["16x8x16"], 64, 4096)
     # R131
@@ -12930,12 +12974,12 @@ def test_p2_b1_unit_reconstruction_primitives_and_git_evidence(
         entry.check_r05_artifact_match(valid_jit, ir_r143)
     # R144: invalid inst_mnk
     ir_r144 = copy.deepcopy(valid_ir)
-    ir_r144["body"]["pipeline_loop"]["ops"] = [{"op": "mma", "inst_mnk": [16, 0, 16]}]
+    ir_r144["body"]["pipeline_loop"]["ops"] = [{"kind": "mma", "inst_mnk": [16, 0, 16]}]
     with pytest.raises(entry.CheckError, match="inst_mnk"):
         entry.check_r05_artifact_match(valid_jit, ir_r144)
     # R145: no MMA ops
     ir_r145 = copy.deepcopy(valid_ir)
-    ir_r145["body"]["pipeline_loop"]["ops"] = [{"op": "load"}]
+    ir_r145["body"]["pipeline_loop"]["ops"] = [{"kind": "load"}]
     with pytest.raises(entry.CheckError, match="MMA"):
         entry.check_r05_artifact_match(valid_jit, ir_r145)
 
@@ -13953,11 +13997,11 @@ def test_p2_c1_c4_and_decisions36a_legacy_format_and_closed_stdio(
     with pytest.raises(entry.CheckError, match=r"k14\..*protocol policy failed"):
         _run_with_rep_mut(gg_s1, _drop_thermal)
 
-    # C2: timer must be exact "cuda_graph_single_launch" ("cuda_graph" rejected)
+    # C2: timer must be exact "cuda_graph_single_launch" for Phase 2 and v0.2 IR cohorts;
+    # AD does not gate on protocol.timer per r7 line 165 & producer v03_fit_historical.py:549-557 (A5).
     with pytest.raises(entry.CheckError, match=r"k07\..*protocol check failed"):
         _run_with_rep_mut(p2_pri, lambda o: o["protocol"].__setitem__("timer", "cuda_graph"))
-    with pytest.raises(entry.CheckError, match=r"k08\.ad\..*seed/blocks/warmup"):
-        _run_with_rep_mut(ad_s1, lambda o: o["protocol"].__setitem__("timer", "cuda_graph"))
+    _run_with_rep_mut(ad_s1, lambda o: o["protocol"].__setitem__("timer", "cuda_graph"))
     with pytest.raises(entry.CheckError, match=r"k14\..*protocol policy failed"):
         _run_with_rep_mut(gg_s1, lambda o: o["protocol"].__setitem__("timer", "cuda_graph"))
 
@@ -14162,11 +14206,16 @@ def test_p2_d1_d2_n2_n5_final_review_fixes(tmp_path: Path, monkeypatch: pytest.M
     h_add = sum(ord(ch) for ch in added_cfg)
     add_regs = 64 if h_add % 2 == 0 else 48
     add_smem = 4096 if h_add % 3 == 0 else 8192
+    add_tdims, add_nw, add_ns, add_gm = entry._decode_gemm_cfg_id(added_cfg)
     for rel in m2_cold_slots:
         obj = json.loads(cloned_r306["contents"][rel].decode("utf-8"))
         sample_cfg = copy.deepcopy(next(iter(obj["configs"].values())))
         sample_cfg["registers_per_thread"] = add_regs
         sample_cfg["shared_bytes"] = add_smem
+        sample_cfg["tile"] = add_tdims
+        sample_cfg["num_warps"] = add_nw
+        sample_cfg["num_stages"] = add_ns
+        sample_cfg["group_m"] = add_gm
         obj["configs"][added_cfg] = sample_cfg
         for blk in range(10):
             obj["samples"].append(
@@ -14312,10 +14361,16 @@ def test_p2_d1_d2_n2_n5_final_review_fixes(tmp_path: Path, monkeypatch: pytest.M
         _run_with_rep_mut(ad_s1, lambda o: o["workload"].__setitem__("seq_len", 1))
     with pytest.raises(entry.CheckError, match=r"k08\.ad\..*workload mismatch"):
         _run_with_rep_mut(ad_s1, lambda o: o.pop("workload", None))
-    with pytest.raises(entry.CheckError, match=r"k08\.ra\..*workload mismatch"):
+    with pytest.raises(
+        entry.CheckError, match=r"k11\.rtx4070-attention-holdout\..*workload mismatch"
+    ):
         _run_with_rep_mut(ra_s1, lambda o: o["workload"].__setitem__("causal", "wrong"))
-    with pytest.raises(entry.CheckError, match=r"k08\.ra\..*workload mismatch"):
-        _run_with_rep_mut(ra_s1, lambda o: o.pop("workload", None))
+    # A3 (r7 line 225-226): RA workload is optional when absent, rejected when explicit None
+    _run_with_rep_mut(ra_s1, lambda o: o.pop("workload", None))
+    with pytest.raises(
+        entry.CheckError, match=r"k11\.rtx4070-attention-holdout\..*workload mismatch"
+    ):
+        _run_with_rep_mut(ra_s1, lambda o: o.__setitem__("workload", None))
 
 
 def test_decisions34_libraries_declaration_rules():
@@ -14877,3 +14932,628 @@ def test_r7_parity_cache_probe_overflow_and_sha_before_parse(
         ):
             entry.load_historical_git_evidence(str(repo), git_pin=git_pin, tag_commit=tag_commit)
     assert "k15.v02_frozen_fit" not in parsed_roles_fit
+
+
+def test_checker_schema_plan_b_parity_and_real_public_ir(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Plan B (A1, A2-A5, B1-B6): real public IR samples + full synthetic 9-source regression tests."""
+    fixtures_dir = Path(__file__).resolve().parent / "fixtures"
+    real_gemm_path = fixtures_dir / "real_v02_rtx4070_gemm_ir.json"
+    real_attn_path = fixtures_dir / "real_v02_rtx4070_attention_ir.json"
+    real_gemm_bytes = real_gemm_path.read_bytes()
+    real_attn_bytes = real_attn_path.read_bytes()
+    assert (
+        hashlib.sha256(real_gemm_bytes).hexdigest()
+        == "d559f66f626470034c4fb4610f8d69df8ede52b909a7e1394b784203bd5e484a"
+    )
+    assert (
+        hashlib.sha256(real_attn_bytes).hexdigest()
+        == "195b5fce217a5db6f480fc324aa8df57f88d2069c4691168c322a9a6cc0a9675"
+    )
+    real_gemm_ir = json.loads(real_gemm_bytes)
+    real_attn_ir = json.loads(real_attn_bytes)
+
+    def _jit_for_real_ir(ir_obj: dict[str, object]) -> dict[str, object]:
+        tc = ir_obj["metadata"]["toolchain"]
+        return {
+            "status": "ok",
+            "artifact_hash_version": tc["artifact_hash_version"],
+            "ptx_sha256": tc["ptx_sha256"],
+            "ttgir_sha256": tc["ttgir_sha256"],
+            "grid": list(ir_obj["launch"]["grid"]),
+            "registers_per_thread": ir_obj["resources"]["registers_per_thread"],
+            "shared_bytes": ir_obj["resources"]["static_smem_bytes"]
+            + ir_obj["launch"]["dynamic_smem_bytes"],
+            "compiler": tc["compiler"],
+            "compiler_version": tc["compiler_version"],
+            "assembler": tc["assembler"],
+            "assembler_version": tc["assembler_version"],
+            "target_sm_compiled": tc["target_sm_compiled"],
+            "enable_fp_fusion": True,
+            "ptx_options": None,
+            "disable_ptxas_opt": False,
+            "mma_shapes": ["16x8x16"],
+        }
+
+    # Real public GEMM IR + A1 ('kind' == 'mma')
+    real_gemm_jit = _jit_for_real_ir(real_gemm_ir)
+    assert entry.check_r05_artifact_match(real_gemm_jit, real_gemm_ir) == (["16x8x16"], 80, 16384)
+
+    # A1 negative: legacy 'op': 'mma' without 'kind': 'mma' must fail
+    bad_op_ir = copy.deepcopy(real_gemm_ir)
+    for op in bad_op_ir["body"]["pipeline_loop"]["ops"]:
+        if op.get("kind") == "mma":
+            op["op"] = op.pop("kind")
+    with pytest.raises(entry.CheckError, match="empty IR MMA shape list"):
+        entry.check_r05_artifact_match(real_gemm_jit, bad_op_ir)
+
+    # A2: value-equal fields match score.check_artifact (no extra type() gate), value mismatch still rejected
+    float_regs_jit = dict(real_gemm_jit, registers_per_thread=80.0)
+    assert entry.check_r05_artifact_match(float_regs_jit, real_gemm_ir) == (["16x8x16"], 80, 16384)
+    with pytest.raises(entry.CheckError, match="mismatch for registers_per_thread"):
+        entry.check_r05_artifact_match(dict(real_gemm_jit, registers_per_thread=81), real_gemm_ir)
+    # U1 (r7 line 222 exact expected-key presence): missing expected key rejected
+    missing_key_jit = {k: v for k, v in real_gemm_jit.items() if k != "disable_ptxas_opt"}
+    with pytest.raises(entry.CheckError, match="mismatch for disable_ptxas_opt"):
+        entry.check_r05_artifact_match(missing_key_jit, real_gemm_ir)
+
+    # Real public Attention IR + B1/B2/B3 direct check
+    real_attn_jit = _jit_for_real_ir(real_attn_ir)
+    assert entry.check_r05_artifact_match(real_attn_jit, real_attn_ir) == (["16x8x16"], 140, 24576)
+    real_attn_wl = {
+        "batch": 1,
+        "query_heads": 12,
+        "kv_heads": 12,
+        "seq_len": 641,
+        "head_dim": 64,
+        "causal": False,
+    }
+    real_attn_cfg = {"block_m": 128, "block_n": 32, "num_warps": 8, "num_stages": 2}
+    entry.check_r05_attention_ir_metadata(
+        real_attn_ir,
+        expected_target_arch="sm_89",
+        expected_workload=real_attn_wl,
+        expected_cfg=real_attn_cfg,
+        label="real.attn",
+    )
+
+    # Full 9-source synthetic environment for end-to-end A3-A5 & B1-B6 verification
+    env = _build_synthetic_9source_env(tmp_path / "plan_b_env", monkeypatch)
+    base_git_ev = env["git_ev"]
+    base_loaded = env["loaded_hist"]
+    plan = base_loaded["plan"]
+
+    def _slot(src: str, reg: str, idx: int) -> str:
+        cid = sorted(plan["source_cases"][src].keys())[0]
+        return plan["report_slots"][(src, cid, reg)][idx]
+
+    def _run_with_rep_mut(rel: str, mut_fn: object) -> None:
+        rep = json.loads(base_loaded["contents"][rel].decode("utf-8"))
+        mut_fn(rep)  # type: ignore[operator]
+        raw = json.dumps(rep, sort_keys=True, separators=(",", ":")).encode("utf-8") + b"\n"
+        rsha = hashlib.sha256(raw).hexdigest()
+        cloned = {
+            **base_loaded,
+            "contents": {**base_loaded["contents"], rel: raw},
+            "old_indexes": copy.deepcopy(base_loaded["old_indexes"]),
+        }
+        idx_key = rel[len("reports/") :]
+        for fam_k in ("gemm", "attention"):
+            if idx_key in cloned["old_indexes"][fam_k]["historical_file_sha256"]:
+                cloned["old_indexes"][fam_k]["historical_file_sha256"][idx_key] = rsha
+        entry.reconstruct_reference_from_verified_inputs(base_git_ev, cloned)
+
+    def _run_with_ir_mut(src: str, cohort: str, mut_fn: object) -> None:
+        cid = sorted(plan["source_cases"][src].keys())[0]
+        rep0 = json.loads(
+            base_loaded["contents"][plan["report_slots"][(src, cid, "warm")][0]].decode("utf-8")
+        )
+        ok_cfg = next(k for k, v in sorted(rep0["configs"].items()) if v.get("status") == "ok")
+        target_key = (cohort, cid, ok_cfg)
+        orig_ir, orig_sha = base_loaded["ir_entries"][target_key]
+        mut_ir = copy.deepcopy(orig_ir)
+        mut_fn(mut_ir)  # type: ignore[operator]
+        cloned = {
+            **base_loaded,
+            "ir_entries": {**base_loaded["ir_entries"], target_key: (mut_ir, orig_sha)},
+        }
+        entry.reconstruct_reference_from_verified_inputs(base_git_ev, cloned)
+
+    ad_s1 = _slot("rtx4070-attention-development", "warm", 0)
+    ad_s2 = _slot("rtx4070-attention-development", "warm", 1)
+    ad_s3 = _slot("rtx4070-attention-development", "warm", 2)
+    ra_s1 = _slot("rtx4070-attention-holdout", "warm", 0)
+    ga_s1 = _slot("gb10-v02-attention", "warm", 0)
+    m2_s2 = _slot("rtx4070-m2-development", "warm", 1)
+    m2_s3 = _slot("rtx4070-m2-development", "warm", 2)
+
+    # A3: RA workload optional (absent ok, extra key ok, explicit null rejected, typed mismatch rejected)
+    _run_with_rep_mut(ra_s1, lambda o: o.pop("workload", None))
+    _run_with_rep_mut(ra_s1, lambda o: o["workload"].__setitem__("extra_note", "ignored"))
+    with pytest.raises(
+        entry.CheckError, match=r"k11\.rtx4070-attention-holdout\..*workload mismatch"
+    ):
+        _run_with_rep_mut(ra_s1, lambda o: o.__setitem__("workload", None))
+    with pytest.raises(
+        entry.CheckError, match=r"k11\.rtx4070-attention-holdout\..*workload mismatch"
+    ):
+        _run_with_rep_mut(
+            ra_s1, lambda o: o["workload"].__setitem__("causal", int(o["workload"]["causal"]))
+        )
+    with pytest.raises(entry.CheckError, match=r"k11\.rtx4070-attention-holdout\..*shape mismatch"):
+        _run_with_rep_mut(ra_s1, lambda o: o["shape"].__setitem__(5, int(o["shape"][5])))
+    # U5: typed list comparison rejects extra trailing element on shape
+    with pytest.raises(entry.CheckError, match=r"k11\.rtx4070-attention-holdout\..*shape mismatch"):
+        _run_with_rep_mut(ra_s1, lambda o: o["shape"].append(0))
+
+    # A4 & B6(AD workload): AD workload accepts extra keys, rejects missing/null/type-confused fields
+    # P1: AD report shape uses untyped equality (matching producer _identity_and_protocol)
+    _run_with_rep_mut(ad_s1, lambda o: o["workload"].__setitem__("extra_note", "ignored"))
+    _run_with_rep_mut(ad_s1, lambda o: o["shape"].__setitem__(5, int(o["shape"][5])))
+    _run_with_rep_mut(ad_s1, lambda o: o["shape"].__setitem__(3, float(o["shape"][3])))
+    with pytest.raises(entry.CheckError, match=r"k08\.ad\..*workload mismatch"):
+        _run_with_rep_mut(ad_s1, lambda o: o.pop("workload", None))
+    with pytest.raises(entry.CheckError, match=r"k08\.ad\..*workload mismatch"):
+        _run_with_rep_mut(
+            ad_s1, lambda o: o["workload"].__setitem__("causal", int(o["workload"]["causal"]))
+        )
+
+    # A5: AD protocol.timer not gated (absent accepted)
+    _run_with_rep_mut(ad_s1, lambda o: o["protocol"].pop("timer", None))
+
+    # B6(AD warmup == 2): 60, 2.5, True rejected; 2 accepted (baseline)
+    for bad_tw in (60, 2.5, True):
+        with pytest.raises(entry.CheckError, match=r"k08\.ad\..*seed/blocks/warmup"):
+            _run_with_rep_mut(
+                ad_s1, lambda o, v=bad_tw: o["protocol"].__setitem__("thermal_warmup_seconds", v)
+            )
+
+    # B6(GA optional workload): absent ok, valid+extra ok, explicit null or bad value/type rejected
+    ga_cid = sorted(plan["source_cases"]["gb10-v02-attention"].keys())[0]
+    ga_cobj = {
+        c["case_id"]: c
+        for c in base_git_ev["plans"]["v02-attention-holdout"]["devices"]["gb10"]["cases"]
+    }[ga_cid]
+    ga_valid_wl = {
+        k: ga_cobj[k] for k in ("batch", "query_heads", "kv_heads", "seq_len", "head_dim", "causal")
+    }
+    _run_with_rep_mut(ga_s1, lambda o: o.__setitem__("workload", {**ga_valid_wl, "extra": 1}))
+    with pytest.raises(entry.CheckError, match=r"k11\.gb10-v02-attention\..*workload mismatch"):
+        _run_with_rep_mut(ga_s1, lambda o: o.__setitem__("workload", None))
+    with pytest.raises(entry.CheckError, match=r"k11\.gb10-v02-attention\..*workload mismatch"):
+        _run_with_rep_mut(
+            ga_s1,
+            lambda o: o.__setitem__(
+                "workload", {**ga_valid_wl, "causal": int(ga_valid_wl["causal"])}
+            ),
+        )
+
+    # B1 & U4: Attention IR metadata.config workload: all 6 fields individually (value & exact type)
+    for ir_wl_field in ("Z", "H", "H_kv", "N_CTX", "HEAD_DIM"):
+        with pytest.raises(
+            entry.CheckError,
+            match=r"r05\.rtx4070-attention-holdout\..*IR metadata\.config workload",
+        ):
+            _run_with_ir_mut(
+                "rtx4070-attention-holdout",
+                "rtx4070-attention",
+                lambda ir, f=ir_wl_field: ir["metadata"]["config"].__setitem__(
+                    f, ir["metadata"]["config"][f] + 1
+                ),
+            )
+    with pytest.raises(
+        entry.CheckError, match=r"r05\.gb10-v02-attention\..*IR metadata\.config workload"
+    ):
+        _run_with_ir_mut(
+            "gb10-v02-attention",
+            "gb10-attention",
+            lambda ir: ir["metadata"]["config"].__setitem__(
+                "causal", int(ir["metadata"]["config"]["causal"])
+            ),
+        )
+
+    # B2: Attention IR metadata.config block geometry & warps/stages
+    for ir_field in ("BM", "BN", "num_warps", "num_stages"):
+        with pytest.raises(
+            entry.CheckError,
+            match=rf"r05\.rtx4070-attention-holdout\..*IR metadata\.config\.{ir_field}",
+        ):
+            _run_with_ir_mut(
+                "rtx4070-attention-holdout",
+                "rtx4070-attention",
+                lambda ir, f=ir_field: ir["metadata"]["config"].__setitem__(
+                    f, ir["metadata"]["config"][f] + 1
+                ),
+            )
+
+    # B3: Attention IR metadata.target_arch
+    with pytest.raises(entry.CheckError, match=r"r05\.rtx4070-attention-holdout\..*target_arch"):
+        _run_with_ir_mut(
+            "rtx4070-attention-holdout",
+            "rtx4070-attention",
+            lambda ir: ir["metadata"].__setitem__("target_arch", "sm_121"),
+        )
+    with pytest.raises(entry.CheckError, match=r"r05\.gb10-v02-attention\..*target_arch"):
+        _run_with_ir_mut(
+            "gb10-v02-attention",
+            "gb10-attention",
+            lambda ir: ir["metadata"].__setitem__("target_arch", "sm_89"),
+        )
+
+    # B4: Report JIT geometry vs config key (mutate all 3 sessions so B5 cross-session check passes)
+    def _first_ok_cfg(rep: dict[str, object]) -> str:
+        return next(
+            k
+            for k, v in sorted(rep["configs"].items())
+            if v.get("status") == "ok"  # type: ignore[union-attr]
+        )
+
+    def _run_with_all_3_mut(src: str, mut_fn: object, *, reg: str = "warm") -> None:
+        cid = sorted(plan["source_cases"][src].keys())[0]
+        slots = plan["report_slots"][(src, cid, reg)]
+        new_contents = dict(base_loaded["contents"])
+        new_old_idx = copy.deepcopy(base_loaded["old_indexes"])
+        for rel in slots:
+            rep = json.loads(new_contents[rel].decode("utf-8"))
+            mut_fn(rep)  # type: ignore[operator]
+            raw = json.dumps(rep, sort_keys=True, separators=(",", ":")).encode("utf-8") + b"\n"
+            rsha = hashlib.sha256(raw).hexdigest()
+            new_contents[rel] = raw
+            idx_key = rel[len("reports/") :]
+            for fam_k in ("gemm", "attention"):
+                if idx_key in new_old_idx[fam_k]["historical_file_sha256"]:
+                    new_old_idx[fam_k]["historical_file_sha256"][idx_key] = rsha
+        cloned = {**base_loaded, "contents": new_contents, "old_indexes": new_old_idx}
+        entry.reconstruct_reference_from_verified_inputs(base_git_ev, cloned)
+
+    with pytest.raises(entry.CheckError, match=r"report JIT geometry disagrees with key"):
+        _run_with_all_3_mut(
+            "rtx4070-m2-development",
+            lambda o: o["configs"][_first_ok_cfg(o)].__setitem__("tile", [1, 1, 1]),
+        )
+    with pytest.raises(entry.CheckError, match=r"report JIT geometry disagrees with key"):
+        _run_with_all_3_mut(
+            "rtx4070-v02-gemm",
+            lambda o: o["configs"][_first_ok_cfg(o)].__setitem__("num_warps", 99),
+        )
+    with pytest.raises(entry.CheckError, match=r"report JIT geometry disagrees with manifest"):
+        _run_with_all_3_mut(
+            "rtx4070-attention-development",
+            lambda o: o["configs"][_first_ok_cfg(o)].__setitem__("num_warps", 99),
+        )
+    with pytest.raises(entry.CheckError, match=r"report JIT geometry disagrees with manifest"):
+        _run_with_all_3_mut(
+            "gb10-v02-attention",
+            lambda o: o["configs"][_first_ok_cfg(o)].__setitem__("num_stages", 99),
+        )
+
+    # U2: Attention manifest row vs config_id key (block_m, block_n, num_warps, num_stages individually)
+    ad_rep0 = json.loads(base_loaded["contents"][ad_s1].decode("utf-8"))
+    ad_ok_cfg = _first_ok_cfg(ad_rep0)
+    for m_field in ("block_m", "block_n", "num_warps", "num_stages"):
+        bad_git_ev = copy.deepcopy(base_git_ev)
+        for row in bad_git_ev["plans"]["attention-suite"]["configs"]:
+            if row["config_id"] == ad_ok_cfg:
+                row[m_field] = row[m_field] + 1
+        with pytest.raises(entry.CheckError, match=r"attention manifest config disagrees with key"):
+            entry.reconstruct_reference_from_verified_inputs(bad_git_ev, base_loaded)
+
+    # B5 & U3: Cross-session 19-field JIT projection consistency (GEMM + attention, sessions 2 & 3,
+    #          all 19 projection fields, and top-level precedence over toolchain)
+    base_proj_jit: dict[str, object] = {
+        "tile": [128, 128, 64],
+        "num_warps": 4,
+        "num_stages": 2,
+        "group_m": 1,
+        "registers_per_thread": 64,
+        "shared_bytes": 4096,
+        "mma_shapes": ["16x8x16"],
+        "artifact_hash_version": "2",
+        "ptx_sha256": "a" * 64,
+        "ttgir_sha256": "b" * 64,
+        "grid": [16],
+        "compiler": "triton",
+        "compiler_version": "3.9.0",
+        "assembler": "ptxas",
+        "assembler_version": "12.8",
+        "target_sm_compiled": "sm_89",
+        "enable_fp_fusion": True,
+        "ptx_options": None,
+        "disable_ptxas_opt": False,
+    }
+    p0 = entry._jit_projection(base_proj_jit, label="u3.base")
+    assert set(p0.keys()) == set(entry._JIT_PROJECTION_FIELDS)
+    assert len(p0) == 19
+    alt_vals: dict[str, object] = {
+        "tile": [64, 64, 32],
+        "num_warps": 8,
+        "num_stages": 3,
+        "group_m": 4,
+        "registers_per_thread": 96,
+        "shared_bytes": 8192,
+        "mma_shapes": ["16x8x8"],
+        "artifact_hash_version": "3",
+        "ptx_sha256": "c" * 64,
+        "ttgir_sha256": "d" * 64,
+        "grid": [32, 1, 1],
+        "compiler": "other",
+        "compiler_version": "9.9.9",
+        "assembler": "other_as",
+        "assembler_version": "99.0",
+        "target_sm_compiled": "sm_121",
+        "enable_fp_fusion": False,
+        "ptx_options": "-O1",
+        "disable_ptxas_opt": True,
+    }
+    for pf, alt_v in alt_vals.items():
+        mut_jit = {**base_proj_jit, pf: alt_v}
+        assert entry._jit_projection(mut_jit, label=f"u3.{pf}") != p0
+    # Top-level precedence over toolchain (direct + end-to-end)
+    top_over_tc = {**base_proj_jit, "toolchain": {"compiler_version": "0.0.0"}}
+    assert entry._jit_projection(top_over_tc, label="u3.precedence") == p0
+
+    # End-to-end GEMM sessions 2 & 3 and attention sessions 2 & 3
+    for sess_path, field_name, bad_val in (
+        (m2_s2, "compiler_version", "9.9.9"),
+        (m2_s2, "grid", [32, 1, 1]),
+        (m2_s2, "ptx_sha256", "f" * 64),
+        (m2_s2, "num_stages", 99),
+        (m2_s2, "disable_ptxas_opt", True),
+        (m2_s3, "compiler_version", "9.9.9"),
+        (ad_s2, "compiler_version", "9.9.9"),
+        (ad_s3, "ptx_sha256", "f" * 64),
+    ):
+        with pytest.raises(entry.CheckError, match=r"JIT projection differs across sessions"):
+            _run_with_rep_mut(
+                sess_path,
+                lambda o, f=field_name, v=bad_val: o["configs"][_first_ok_cfg(o)].__setitem__(f, v),
+            )
+    # Normalized 1D vs 3D grid ([16] == [16, 1, 1]), toolchain fallback, and top-level over toolchain accepted
+    _run_with_rep_mut(
+        m2_s2,
+        lambda o: (
+            o["configs"][_first_ok_cfg(o)].__setitem__("grid", [16, 1, 1]),
+            o["configs"][_first_ok_cfg(o)].__setitem__(
+                "toolchain",
+                {
+                    "compiler_version": o["configs"][_first_ok_cfg(o)].pop("compiler_version"),
+                    "assembler_version": "0.0.0-shadowed-by-top-level",
+                },
+            ),
+        ),
+    )
+
+
+def test_plan_b_attempt2_paths_and_v03_final_2_tag(tmp_path: Path) -> None:
+    """Plan B attempt-2 paths and v0.3-final-2 tag isolation: reject old/mixed paths and legacy tag."""
+    assert entry.V03_TAG_REF == "refs/tags/v0.3-final-2"
+    assert entry.K15_V02_TAG_REF == "refs/tags/v0.2-final"
+    assert entry.AUTH_PATHS == {
+        "matrix": "validation/v03-approvals/attempt-2/matrix.json",
+        "fit": "validation/v03-approvals/attempt-2/fit.json",
+        "prediction": "validation/v03-approvals/attempt-2/prediction.json",
+    }
+
+    git_pin = {"executable": REAL_GIT, "sha256": REAL_GIT_SHA256}
+
+    # 1. Baseline synthetic checkout: old validation/v03-approvals/matrix.json in tag tree is harmless,
+    #    and adding an old v0.3-final tag alongside v0.3-final-2 does not interfere.
+    ctx = _build_end_to_end_temp_repo(tmp_path / "base_ok")
+    repo: Path = ctx["repo"]  # type: ignore[assignment]
+    tag_commit: str = ctx["tag_commit"]  # type: ignore[assignment]
+    scope_commit: str = ctx["scope_commit"]  # type: ignore[assignment]
+    common_ident: dict[str, object] = ctx["common_ident"]  # type: ignore[assignment]
+    matrix_auth: dict[str, object] = ctx["matrix_auth"]  # type: ignore[assignment]
+    mat_dep_sha: str = ctx["mat_dep_sha"]  # type: ignore[assignment]
+    tag_obj = _git(repo, "rev-parse", "--verify", "refs/tags/v0.3-final-2")
+    # Confirm old validation/v03-approvals/matrix.json is retained in the tagged tree and does not fail absence check
+    assert (repo / "validation" / "v03-approvals" / "matrix.json").exists()
+    # Add old v0.3-final tag pointing to an earlier commit; checker must ignore it and resolve v0.3-final-2
+    _git(repo, "tag", "-a", "v0.3-final", "-m", "legacy attempt-1 tag", scope_commit)
+    with entry.StrictOfflineGitReader(str(repo), git_pin=git_pin) as gr:
+        tag_oid, commit_oid = gr.resolve_v03_tag()
+        assert tag_oid == tag_obj
+        assert commit_oid == tag_commit
+        auths = entry.load_verified_authorizations(gr, up_to_stage="fit")
+        assert auths["matrix"][1]["path"] == "validation/v03-approvals/attempt-2/matrix.json"
+        assert auths["fit"][1]["path"] == "validation/v03-approvals/attempt-2/fit.json"
+    matrix_ref = auths["matrix"][1]
+    fit_ref = auths["fit"][1]
+
+    # 2. Only old v0.3-final tag exists (no v0.3-final-2): must be rejected
+    repo_old_tag = tmp_path / "only_old_tag"
+    shutil.copytree(repo, repo_old_tag)
+    _git(repo_old_tag, "tag", "-d", "v0.3-final-2")
+    _git(repo_old_tag, "tag", "-f", "-a", "v0.3-final", "-m", "legacy tag on HEAD", tag_commit)
+    with pytest.raises(entry.CheckError, match=r"Git command failed with exit status 128"):
+        with entry.StrictOfflineGitReader(str(repo_old_tag), git_pin=git_pin) as gr:
+            gr.resolve_v03_tag()
+
+    # 3. refs/tags/v0.3-final-2 pointing to an annotated tag object whose header says 'tag v0.3-final': rejected
+    repo_bad_hdr = tmp_path / "bad_tag_header"
+    shutil.copytree(repo, repo_bad_hdr)
+    legacy_tag_oid = _git(repo_bad_hdr, "rev-parse", "--verify", "refs/tags/v0.3-final")
+    _git(repo_bad_hdr, "update-ref", "refs/tags/v0.3-final-2", legacy_tag_oid)
+    with pytest.raises(entry.CheckError, match=r"does not point to v0\.3-final-2 commit"):
+        with entry.StrictOfflineGitReader(str(repo_bad_hdr), git_pin=git_pin) as gr:
+            gr.resolve_v03_tag()
+
+    # 3b. Lightweight ref (refs/tags/v0.3-final-2 pointing directly to commit): rejected
+    repo_lightweight = tmp_path / "lightweight_tag"
+    shutil.copytree(repo, repo_lightweight)
+    _git(repo_lightweight, "tag", "-f", "v0.3-final-2", tag_commit)
+    with pytest.raises(entry.CheckError, match=r"must resolve to an annotated tag object"):
+        with entry.StrictOfflineGitReader(str(repo_lightweight), git_pin=git_pin) as gr:
+            gr.resolve_v03_tag()
+
+    # 4. Only old validation/v03-approvals/matrix.json (no attempt-2/matrix.json): rejected
+    repo_old_only = tmp_path / "old_path_only"
+    shutil.copytree(repo, repo_old_only)
+    _git(repo_old_only, "update-ref", "refs/remotes/origin/main", tag_commit)
+    with entry.StrictOfflineGitReader(str(repo_old_only), git_pin=git_pin) as gr:
+        with pytest.raises(entry.CheckError, match=r"attempt-2/matrix\.json: never introduced"):
+            entry.load_verified_authorizations(gr, up_to_stage="matrix")
+
+    # 5. Mixed paths: attempt-2/matrix.json + legacy validation/v03-approvals/fit.json (no attempt-2/fit.json): rejected
+    repo_mix = tmp_path / "mixed_paths"
+    shutil.copytree(repo, repo_mix)
+    _git(repo_mix, "checkout", "-b", "mix-main", matrix_ref["commit"])
+    _commit_file(
+        repo_mix,
+        "validation/v03-approvals/fit.json",
+        _canon_json({"legacy": True}),
+        "add legacy fit approval path",
+    )
+    mix_main = _git(repo_mix, "rev-parse", "HEAD")
+    _git(repo_mix, "update-ref", "refs/remotes/origin/main", mix_main)
+    _git(repo_mix, "checkout", "--detach", tag_commit)
+    with entry.StrictOfflineGitReader(str(repo_mix), git_pin=git_pin) as gr:
+        m_only = entry.load_verified_authorizations(gr, up_to_stage="matrix")
+        assert m_only["matrix"][1]["path"] == "validation/v03-approvals/attempt-2/matrix.json"
+        with pytest.raises(entry.CheckError, match=r"attempt-2/fit\.json: never introduced"):
+            entry.load_verified_authorizations(gr, up_to_stage="fit")
+
+    # 6. Active attempt-2 path present in v0.3-final-2 tag tree: rejected by DECISIONS-16 A1 absence gate
+    repo_in_tag = tmp_path / "active_in_tag"
+    shutil.copytree(repo, repo_in_tag)
+    _git(repo_in_tag, "checkout", "-b", "bad-tag-branch", tag_commit)
+    _commit_file(
+        repo_in_tag,
+        "validation/v03-approvals/attempt-2/prediction.json",
+        _canon_json({"premature": True}),
+        "premature active prediction auth in tag",
+    )
+    bad_tag_c = _git(repo_in_tag, "rev-parse", "HEAD")
+    _git(repo_in_tag, "update-ref", "refs/remotes/origin/main", bad_tag_c)
+    _git(repo_in_tag, "tag", "-f", "-a", "v0.3-final-2", "-m", "bad tag", bad_tag_c)
+    _git(repo_in_tag, "checkout", "--detach", bad_tag_c)
+    with entry.StrictOfflineGitReader(str(repo_in_tag), git_pin=git_pin) as gr:
+        with pytest.raises(
+            entry.CheckError,
+            match=r"auth\.prediction: authorization path must not exist in v0\.3 tag tree",
+        ):
+            entry.load_verified_authorizations(gr, up_to_stage="matrix")
+
+    # 7. Stage1/Stage2 receipts & producer run index/marker reject old authorization paths
+    cmp_map = matrix_auth["comparison_code_sha256"]
+    s1_rec = {
+        "identity": common_ident,
+        "timestamp_utc": "2026-11-30T11:00:00.000000+00:00",
+        "status": "PASS",
+        "authorization": {
+            "path": "validation/v03-approvals/matrix.json",
+            "commit": matrix_ref["commit"],
+            "sha256": matrix_ref["sha256"],
+        },
+        "deployment_sha256": mat_dep_sha,
+        "comparison_code_sha256": cmp_map,
+        "private_environment_sha256": "1" * 64,
+        "stage": 1,
+        "matrix_run": {"path": "v03-matrix-run.json", "sha256": "2" * 64},
+        "matrix": {"path": "v03-fit-matrix.json", "sha256": "3" * 64},
+        "row_inventory": {"path": "v03-fit-row-inventory.json", "sha256": "4" * 64},
+        "environment_receipt": {"path": "v03-matrix-environment-receipt.json", "sha256": "5" * 64},
+        "families": {
+            "gemm": {"pass": True, "row_count": 1, "max_abs_diff": 0.0, "max_rel_diff": 0.0},
+            "attention": {"pass": True, "row_count": 1, "max_abs_diff": 0.0, "max_rel_diff": 0.0},
+        },
+    }
+    with pytest.raises(entry.CheckError, match=r"stage1_receipt\.authorization\.path"):
+        entry.validate_stage1_receipt(s1_rec)
+
+    s2_rec = {
+        **s1_rec,
+        "authorization": {
+            "path": "validation/v03-approvals/fit.json",
+            "commit": fit_ref["commit"],
+            "sha256": fit_ref["sha256"],
+        },
+        "stage": 2,
+        "fit_run": {"path": "v03-fit-run.json", "sha256": "6" * 64},
+        "fits": {"path": "v03-fits.json", "sha256": "7" * 64},
+        "stage1_receipt": {"path": "v03-fit-stage1-receipt.json", "sha256": "8" * 64},
+        "epsilon": 1e-6,
+        "penalty": 1e-4,
+    }
+    with pytest.raises(entry.CheckError, match=r"stage2_receipt\.authorization\.path"):
+        entry.validate_stage2_receipt(s2_rec)
+
+    pub_dir = tmp_path / "pub_old_auth"
+    pub_dir.mkdir()
+    old_auth_ref = {
+        "path": "validation/v03-approvals/matrix.json",
+        "commit": matrix_ref["commit"],
+        "sha256": matrix_ref["sha256"],
+    }
+    new_auth_ref = {
+        "path": "validation/v03-approvals/attempt-2/matrix.json",
+        "commit": matrix_ref["commit"],
+        "sha256": matrix_ref["sha256"],
+    }
+    marker_name = f".v03-matrix-{matrix_ref['sha256']}.started.json"
+    marker_old_raw = _canon_json(
+        {
+            "status": "started",
+            "stage": "matrix",
+            "timestamp_utc": "2026-11-30T11:00:00.000000+00:00",
+            "identity": common_ident,
+            "authorization": old_auth_ref,
+            "deployment_sha256": mat_dep_sha,
+        }
+    )
+    (pub_dir / marker_name).write_bytes(marker_old_raw)
+    marker_old_sha = hashlib.sha256(marker_old_raw).hexdigest()
+    artifacts = sorted(
+        [
+            {"path": marker_name, "sha256": marker_old_sha},
+            {"path": "v03-fit-matrix.json", "sha256": "a" * 64},
+            {"path": "v03-fit-row-inventory.json", "sha256": "b" * 64},
+            {"path": "v03-matrix-environment-receipt.json", "sha256": "c" * 64},
+        ],
+        key=lambda x: x["path"],
+    )
+    # 7a. Run index carries old authorization path -> rejected
+    run_old_raw = _canon_json(
+        {
+            "status": "complete",
+            "stage": "matrix",
+            "timestamp_utc": "2026-11-30T11:00:00.000000+00:00",
+            "identity": common_ident,
+            "authorization": old_auth_ref,
+            "deployment_sha256": mat_dep_sha,
+            "artifacts": artifacts,
+        }
+    )
+    (pub_dir / "v03-matrix-run.json").write_bytes(run_old_raw)
+    with entry.VerifiedDirectory(str(pub_dir), label="pub_old_auth") as vpub:
+        with pytest.raises(entry.CheckError, match=r"matrix_run\.authorization\.path"):
+            entry.load_and_verify_producer_run(
+                vpub,
+                expected_stage="matrix",
+                expected_auth=matrix_auth,
+                expected_auth_ref=new_auth_ref,
+                expected_deployment_sha256=mat_dep_sha,
+            )
+    # 7b. Run index carries new path, started marker carries old path (mixed) -> rejected
+    run_mix_raw = _canon_json(
+        {
+            "status": "complete",
+            "stage": "matrix",
+            "timestamp_utc": "2026-11-30T11:00:00.000000+00:00",
+            "identity": common_ident,
+            "authorization": new_auth_ref,
+            "deployment_sha256": mat_dep_sha,
+            "artifacts": artifacts,
+        }
+    )
+    (pub_dir / "v03-matrix-run.json").write_bytes(run_mix_raw)
+    with entry.VerifiedDirectory(str(pub_dir), label="pub_old_auth") as vpub:
+        with pytest.raises(entry.CheckError, match=r"matrix_run\.marker\.authorization\.path"):
+            entry.load_and_verify_producer_run(
+                vpub,
+                expected_stage="matrix",
+                expected_auth=matrix_auth,
+                expected_auth_ref=new_auth_ref,
+                expected_deployment_sha256=mat_dep_sha,
+            )
