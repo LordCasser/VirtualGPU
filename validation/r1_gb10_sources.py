@@ -54,7 +54,7 @@ NO_R1_IMPORTS = {
     ("python/virtualgpu/frontend/compiler.py", "_aot_worker", "importlib.import_module(mod_name)"),
 }
 TRITON_WORKERS = "python/virtualgpu/frontend/compiler.py"
-TRITON_WORKERS_SHA256 = "e3e79491445f177714e57c04fac76cd66fbabff67c1053a3b93091207701e299"
+TRITON_WORKERS_SHA256 = "aedb1b1bd4eb98edcc39c3a20ef0687f0af1baca0b5ae537e7c30c82ddb3d76e"
 
 
 def _module_files(root, name):
