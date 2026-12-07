@@ -804,11 +804,26 @@ class _RuntimeChecks:
             if module is None:
                 continue
             origin = getattr(module, "__file__", None)
+            if name in ("typing.io", "typing.re"):
+                parent_typing = sys.modules.get("typing")
+                attr = name.split(".", 1)[1]
+                if (
+                    origin is not None
+                    or getattr(module, "__spec__", None) is not None
+                    or getattr(parent_typing, attr, None) is not module
+                ):
+                    raise ValueError("A loaded typing alias lacks the approved identity")
+                _stdlib_module(getattr(parent_typing, "__file__", None), self.stdlib)
+                continue
+            if name == "__mp_main__":
+                if module is not sys.modules.get("__main__"):
+                    raise ValueError("The multiprocessing alias differs from the tagged entry")
+                continue
             if name == "validation" and origin is None:
                 if list(module.__path__) != [self.checkout + "/validation"]:
                     raise ValueError("The validation namespace contains another path")
                 continue
-            if origin is None:
+            if origin is None and name != "__main__":
                 if getattr(getattr(module, "__spec__", None), "origin", None) not in (
                     "built-in",
                     "frozen",

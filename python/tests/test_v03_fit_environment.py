@@ -3,9 +3,11 @@
 import os
 import subprocess
 import sys
+import typing
 from hashlib import sha256
 from importlib.machinery import all_suffixes
 from pathlib import Path
+from types import ModuleType, SimpleNamespace
 
 import pytest
 
@@ -25,6 +27,82 @@ def _stand_in_pre_authorization_modules(directory):
     """Supply regular placeholder sources for entry tests with a stub authority."""
     for module in _PRE_AUTHORIZATION:
         (directory / (module + ".py")).touch()
+
+
+def _module_scan(monkeypatch, tmp_path, modules, *, valid_entry=True):
+    entry = "validation/v03_fit_historical.py"
+    file = tmp_path / entry
+    file.parent.mkdir()
+    file.write_bytes(b"tagged entry")
+    runtime = SimpleNamespace(
+        checkout=str(tmp_path),
+        entry=entry,
+        tagged={entry: sha256(file.read_bytes() if valid_entry else b"other bytes").hexdigest()},
+        stdlib=[str(Path(typing.__file__).parent)],
+        dependency_members={},
+    )
+    monkeypatch.setattr(environment, "sys", SimpleNamespace(modules=modules))
+    return environment._RuntimeChecks._loaded_modules(runtime)
+
+
+@pytest.mark.parametrize("name", ("typing.io", "typing.re"))
+def test_loaded_modules_accepts_actual_typing_alias(monkeypatch, tmp_path, name):
+    if name not in sys.modules:
+        pytest.skip("This Python no longer registers the deprecated typing alias")
+    assert _module_scan(monkeypatch, tmp_path, {"typing": typing, name: sys.modules[name]}) == set()
+
+
+@pytest.mark.parametrize("name", ("typing.io", "typing.re"))
+@pytest.mark.parametrize("spec", (None, SimpleNamespace(origin="built-in")))
+def test_loaded_modules_rejects_same_name_typing_impostor(monkeypatch, tmp_path, name, spec):
+    fake_alias = ModuleType(name)
+    fake_alias.__spec__ = spec
+    with pytest.raises(ValueError, match="typing alias lacks the approved identity"):
+        _module_scan(monkeypatch, tmp_path, {"typing": typing, name: fake_alias})
+
+
+def test_loaded_modules_rejects_alias_from_unapproved_typing_path(monkeypatch, tmp_path):
+    fake_parent = ModuleType("typing")
+    fake_parent.__file__ = str(tmp_path / "typing.py")
+    fake_parent.io = ModuleType("typing.io")
+    with pytest.raises(ValueError, match="outside the approved standard library"):
+        _module_scan(monkeypatch, tmp_path, {"typing.io": fake_parent.io, "typing": fake_parent})
+
+
+def test_loaded_modules_rejects_other_fileless_objects(monkeypatch, tmp_path):
+    name = "typing.other"
+    with pytest.raises(ValueError, match="lacks an approved file identity"):
+        _module_scan(monkeypatch, tmp_path, {name: ModuleType(name)})
+
+
+@pytest.mark.parametrize("valid_entry", (True, False))
+def test_loaded_modules_checks_tagged_entry_with_multiprocessing_alias(
+    monkeypatch, tmp_path, valid_entry
+):
+    main = ModuleType("__main__")
+    main.__file__ = str(tmp_path / "validation/v03_fit_historical.py")
+    modules = {"__mp_main__": main, "__main__": main}
+    if valid_entry:
+        assert _module_scan(monkeypatch, tmp_path, modules) == set()
+    else:
+        with pytest.raises(ValueError, match="differs from approved tagged code"):
+            _module_scan(monkeypatch, tmp_path, modules, valid_entry=False)
+
+
+def test_loaded_modules_rejects_multiprocessing_impostor(monkeypatch, tmp_path):
+    main = ModuleType("__main__")
+    main.__file__ = str(tmp_path / "validation/v03_fit_historical.py")
+    fake_alias = ModuleType("__mp_main__")
+    fake_alias.__file__ = main.__file__
+    with pytest.raises(ValueError, match="multiprocessing alias differs from the tagged entry"):
+        _module_scan(monkeypatch, tmp_path, {"__main__": main, "__mp_main__": fake_alias})
+
+
+def test_loaded_modules_rejects_fileless_main_with_multiprocessing_alias(monkeypatch, tmp_path):
+    fake_main = ModuleType("__main__")
+    fake_main.__spec__ = SimpleNamespace(origin="built-in")
+    with pytest.raises(ValueError, match="differs from approved tagged code"):
+        _module_scan(monkeypatch, tmp_path, {"__mp_main__": fake_main, "__main__": fake_main})
 
 
 def dispatch_table():
