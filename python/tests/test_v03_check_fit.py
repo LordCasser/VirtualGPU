@@ -1546,6 +1546,10 @@ def _build_end_to_end_temp_repo(tmp_path: Path, *, raw_entry: bool = False) -> d
     with tarfile.open(fileobj=io.BytesIO(archive_proc.stdout), mode="r:") as tf:
         tf.extractall(repo, filter="data")
 
+    # Stage authorizations are added after the synthetic freeze tag.
+    for auth_path in SPEC_AUTH_PATHS.values():
+        (repo / auth_path).unlink(missing_ok=True)
+
     # Separate v0.2-final base, freeze amendment introduction, and scope registration into
     # deterministic first-parent commits on main so K15 and scope-registration checks work
     # identically whether REPO_ROOT is a full clone or a depth-1 CI shallow clone.
