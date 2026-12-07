@@ -2,10 +2,11 @@
 
 import json
 from copy import deepcopy
+from types import SimpleNamespace
 
 import pytest
 
-from validation import v03_score
+from validation import v03_approvals, v03_score
 from validation.holdout import sha256
 from validation.v02_inputs import DRAWS, SEED
 from validation.v02_score import CACHES, METHODS
@@ -481,7 +482,7 @@ def produced_freeze(tmp_path, monkeypatch):
         "score_code_commit": CODE,
         "score_approval_sha256": DIGEST,
         "release_sha256": DIGEST,
-        "profiles": {device: {"path": f"{device}.json", "sha256": DIGEST} for device in DEVICES},
+        "profiles": v03_approvals.PROFILES,
         "fits": {"path": "fit.json", "sha256": DIGEST},
         "inputs": release["inputs"],
     }
@@ -615,7 +616,7 @@ def produced_freeze(tmp_path, monkeypatch):
 
 
 def test_produced_bundle_passes_the_archive_verifier(tmp_path, produced_freeze):
-    from validation.v03_predict import publish_verified_freeze
+    from validation.v03_archives import verify_archives
 
     inputs, release, freeze, bundle, write = produced_freeze
     write()
@@ -623,16 +624,14 @@ def test_produced_bundle_passes_the_archive_verifier(tmp_path, produced_freeze):
     assert official["core"]["matched"]["status"] == "ok"
     assert official["core"]["compile_failed"]["stage"] == "capture_aot"
     assert official["neusight_style"]["over_limit"]["status"] == "unsupported"
-    destination = tmp_path / "freeze.json"
-    publish_verified_freeze(
+    verify_archives(
         tmp_path,
-        destination,
         freeze,
         inputs,
         release["inputs"],
+        v03_score.CONTROL_IDS,
         **EXPECTED_RECEIPT_BINDINGS,
     )
-    assert json.loads(destination.read_bytes()) == freeze
     rows = json.loads((tmp_path / "geometry.json").read_bytes())["rows"]["gemm"]["fixture"]
     assert rows["compile_failed"]["warm"]["w1"] == {
         "status": "missing",
@@ -660,7 +659,7 @@ ROLE_FIELDS_ERROR = "{}: archive fields differ from its registered role"
 def test_produced_bundle_with_changed_identity_or_reference_is_rejected(
     tmp_path, produced_freeze, change, error
 ):
-    from validation.v03_predict import publish_verified_freeze
+    from validation.v03_archives import verify_archives
 
     inputs, release, freeze, bundle, write = produced_freeze
     official = bundle["official"]
@@ -683,18 +682,16 @@ def test_produced_bundle_with_changed_identity_or_reference_is_rejected(
             freeze["controls"]["ldmatrix"],
             freeze["predictions"],
         )
-    destination = tmp_path / "freeze.json"
     with pytest.raises(ValueError) as caught:
-        publish_verified_freeze(
+        verify_archives(
             tmp_path,
-            destination,
             freeze,
             inputs,
             release["inputs"],
+            v03_score.CONTROL_IDS,
             **EXPECTED_RECEIPT_BINDINGS,
         )
     assert str(caught.value) == error
-    assert not destination.exists()
 
 
 SOURCE = "4" * 40
@@ -936,7 +933,7 @@ def test_receipts_need_integer_sessions_and_attempts(
 def test_produced_bundle_with_fields_outside_its_role_is_rejected(
     tmp_path, produced_freeze, change, error
 ):
-    from validation.v03_predict import publish_verified_freeze
+    from validation.v03_archives import verify_archives
 
     inputs, release, freeze, bundle, write = produced_freeze
     if change == "legacy-code-commit-kept":
@@ -953,25 +950,23 @@ def test_produced_bundle_with_fields_outside_its_role_is_rejected(
     if change == "missing-transform":
         del bundle["control/ldmatrix"]["transform_sha256"]
     write()
-    destination = tmp_path / "freeze.json"
     with pytest.raises(ValueError) as caught:
-        publish_verified_freeze(
+        verify_archives(
             tmp_path,
-            destination,
             freeze,
             inputs,
             release["inputs"],
+            v03_score.CONTROL_IDS,
             **EXPECTED_RECEIPT_BINDINGS,
         )
     assert str(caught.value) == error
-    assert not destination.exists()
 
 
 @pytest.mark.parametrize("swap", ("authorization", "deployment", "core", "all-three"))
 def test_archive_verification_rejects_swapped_toolchain_receipt_bindings(
     tmp_path, produced_freeze, swap
 ):
-    from validation.v03_predict import publish_verified_freeze
+    from validation.v03_archives import verify_archives
 
     inputs, release, freeze, _bundle, write = produced_freeze
     write()
@@ -987,17 +982,15 @@ def test_archive_verification_rejects_swapped_toolchain_receipt_bindings(
     (tmp_path / "toolchain.json").write_bytes(raw)
     freeze["toolchain"]["sha256"] = sha256(raw)
 
-    destination = tmp_path / "freeze.json"
     with pytest.raises(ValueError, match="differs from expected"):
-        publish_verified_freeze(
+        verify_archives(
             tmp_path,
-            destination,
             freeze,
             inputs,
             release["inputs"],
+            v03_score.CONTROL_IDS,
             **EXPECTED_RECEIPT_BINDINGS,
         )
-    assert not destination.exists()
 
 
 @pytest.mark.parametrize(
@@ -1085,3 +1078,289 @@ def test_v03_score_main_passes_three_expected_receipt_shas_from_authority(tmp_pa
     )
     v03_score.main()
     assert captured["kwargs"] == EXPECTED_RECEIPT_BINDINGS
+
+
+@pytest.fixture
+def indexed_freeze(tmp_path, produced_freeze, request):
+    from validation.v03_predict import publish_verified_freeze
+
+    inputs, release, freeze, _bundle, write = produced_freeze
+    write()
+    output = tmp_path / "public"
+    output.mkdir()
+    root_ref = {
+        "path": str(output),
+        "root_id_sha256": v03_approvals.provision_root(str(output), "public_output"),
+    }
+    checkout = str(tmp_path / "checkout")
+    paths, deployments = {}, {}
+    for stage in ("forecast", "geometry"):
+        path = tmp_path / f"v03-{stage}-deployment.json"
+        record = {
+            "stage": stage,
+            "nonce": "a" * 32,
+            "checkout": checkout,
+            "output_root": root_ref,
+            "input_roots": {},
+        }
+        if stage == "forecast":
+            record.update(
+                input_roots={"aot": {"path": str(tmp_path / "aot")}},
+                private_evidence_root={
+                    "path": str(tmp_path / "evidence"),
+                    "root_id_sha256": DIGEST,
+                },
+                toolchain={},
+            )
+        else:
+            record["environment"] = {}
+            if getattr(request, "param", None) == "different_root_identity":
+                record["output_root"] = {**root_ref, "root_id_sha256": DIGEST}
+        path.write_bytes(raw := canonical_json(record))
+        paths[stage], deployments[stage] = str(path), sha256(raw)
+
+    authorization = {
+        "path": v03_approvals.APPROVALS["prediction"][0],
+        "commit": CODE,
+        "sha256": AUTH_DIGEST,
+    }
+    identity = {
+        "revision": REVISION,
+        "tag_object": CODE,
+        "build": {**freeze["build"], "wheel_sha256": CORE_DIGEST},
+        "profiles": v03_approvals.PROFILES,
+        "registrations": {
+            name: {"path": path, "commit": CODE, "sha256": DIGEST}
+            for name, path in v03_approvals.REGISTRATION_PATHS.items()
+        },
+    }
+    authority = v03_approvals.Authority(
+        v03_approvals._INTERNAL,
+        identity=identity,
+        authorization=authorization,
+        record={**identity, "deployments": deployments},
+        deployment_sha256=None,
+    )
+    freeze["prediction_authorization"] = authorization
+    root = v03_approvals.open_root(root_ref, "public_output")
+    try:
+        marker = v03_approvals.reserve_marker(
+            root, "forecast", identity, deployments["forecast"], authorization
+        )
+        receipt = toolchain_receipt(
+            EXPECTATION, deployments["forecast"], AUTH_DIGEST, freeze, CORE_DIGEST
+        )
+        (tmp_path / "toolchain.json").write_bytes(canonical_json(receipt))
+        for reference, filename in (
+            (freeze["predictions"], "v03-predictions.json"),
+            (freeze["sensitivity"], "v03-sensitivity.json"),
+            (freeze["controls"]["ldmatrix"], "v03-ldmatrix-control.json"),
+            (freeze["toolchain"], "v03-prediction-toolchain-receipt.json"),
+        ):
+            moved = (tmp_path / reference["path"]).rename(output / filename)
+            reference.update(path=filename, sha256=sha256(moved.read_bytes()))
+
+        def publish_index(stage, marker, names):
+            return v03_approvals.publish_index(
+                root, stage, marker, {name: sha256((output / name).read_bytes()) for name in names}
+            )
+
+        freeze["forecast_run"] = publish_index(
+            "forecast", marker, v03_approvals.STAGE_OUTPUTS["forecast"]
+        )
+        forecast = v03_approvals.read_run(root, "forecast", freeze["forecast_run"]["sha256"])
+        marker = v03_approvals.reserve_marker(
+            root, "geometry", identity, deployments["geometry"], authorization, forecast
+        )
+        name = "v03-near-l2-geometry.json"
+        (tmp_path / freeze["near_l2"]["path"]).rename(output / name)
+        freeze["near_l2"]["path"] = name
+        freeze["geometry_run"] = publish_index(
+            "geometry", marker, v03_approvals.STAGE_OUTPUTS["geometry"]
+        )
+    finally:
+        root.close()
+
+    def publish():
+        return publish_verified_freeze(
+            freeze,
+            inputs,
+            release["inputs"],
+            authority=authority,
+            checkout=checkout,
+            forecast_deployment_path=paths["forecast"],
+            geometry_deployment_path=paths["geometry"],
+        )
+
+    return freeze, output, root_ref, publish
+
+
+def test_publish_freeze_checks_two_completed_indexes(indexed_freeze):
+    freeze, output, _root_ref, publish = indexed_freeze
+    publish()
+    assert (output / "v03-freeze-amendment.json").read_bytes() == canonical_json(freeze)
+    with pytest.raises(FileExistsError):
+        publish()
+
+
+@pytest.mark.parametrize("indexed_freeze", ("different_root_identity",), indirect=True)
+def test_freeze_rejects_deployments_for_different_roots(indexed_freeze):
+    _freeze, output, _root_ref, publish = indexed_freeze
+    with pytest.raises(ValueError, match="same approved output root"):
+        publish()
+    assert not (output / "v03-freeze-amendment.json").exists()
+
+
+def test_freeze_rejects_unauthorized_deployment(indexed_freeze):
+    _freeze, output, _root_ref, publish = indexed_freeze
+    path = output.parent / "v03-geometry-deployment.json"
+    record = json.loads(path.read_bytes())
+    record["nonce"] = "b" * 32
+    path.write_bytes(canonical_json(record))
+    with pytest.raises(ValueError, match="Deployment: bytes differ from the authorized digest"):
+        publish()
+    assert not (output / "v03-freeze-amendment.json").exists()
+
+
+def test_freeze_rejects_indexed_geometry_with_invalid_result(indexed_freeze):
+    freeze, output, _root_ref, publish = indexed_freeze
+    artifact_path = output / freeze["near_l2"]["path"]
+    artifact = json.loads(artifact_path.read_bytes())
+    artifact["result_sha256"] = DIGEST
+    artifact_path.write_bytes(raw := canonical_json(artifact))
+    freeze["near_l2"]["sha256"] = sha256(raw)
+    index_path = output / freeze["geometry_run"]["path"]
+    index = json.loads(index_path.read_bytes())
+    artifact_ref = next(ref for ref in index["artifacts"] if ref["path"] == artifact_path.name)
+    artifact_ref["sha256"] = freeze["near_l2"]["sha256"]
+    index_path.unlink()
+    index_path.write_bytes(raw := canonical_json(index))
+    freeze["geometry_run"]["sha256"] = sha256(raw)
+    with pytest.raises(ValueError, match="Near-L2.*digest"):
+        publish()
+    assert not (output / "v03-freeze-amendment.json").exists()
+
+
+@pytest.mark.parametrize("stage", ("forecast", "geometry"))
+@pytest.mark.parametrize(
+    ("change", "error"),
+    (
+        ("missing_reference", "expected the .* index reference"),
+        ("missing_file", "Index: missing or not canonical"),
+        ("bad_sha", "Index: bytes differ from the bound digest"),
+        ("missing_sha", "expected the .* index reference"),
+    ),
+)
+def test_freeze_rejects_invalid_completion_index(indexed_freeze, stage, change, error):
+    freeze, output, _root_ref, publish = indexed_freeze
+    key = f"{stage}_run"
+    if change == "missing_reference":
+        del freeze[key]
+    elif change == "missing_file":
+        (output / freeze[key]["path"]).unlink()
+    elif change == "missing_sha":
+        del freeze[key]["sha256"]
+    else:
+        freeze[key]["sha256"] = DIGEST
+
+    with pytest.raises(ValueError, match=error):
+        publish()
+    assert not (output / "v03-freeze-amendment.json").exists()
+
+
+def test_freeze_rejects_swapped_indexes(indexed_freeze):
+    freeze, output, _root_ref, publish = indexed_freeze
+    freeze["forecast_run"], freeze["geometry_run"] = freeze["geometry_run"], freeze["forecast_run"]
+    with pytest.raises(ValueError, match="expected the forecast index reference"):
+        publish()
+    assert not (output / "v03-freeze-amendment.json").exists()
+
+
+def _rewrite_geometry_marker(output, freeze, forecast_sha):
+    """Rehash the changed marker and index so that only the forecast edge is invalid."""
+    index_path = output / freeze["geometry_run"]["path"]
+    index = json.loads(index_path.read_bytes())
+    marker = next(ref for ref in index["artifacts"] if ref["path"].endswith(".started.json"))
+    marker_path = output / marker["path"]
+    record = json.loads(marker_path.read_bytes())
+    record["forecast_run"]["sha256"] = forecast_sha
+    marker_path.unlink()
+    marker_path.write_bytes(raw := canonical_json(record))
+    marker["sha256"] = sha256(raw)
+    index_path.unlink()
+    index_path.write_bytes(raw := canonical_json(index))
+    freeze["geometry_run"]["sha256"] = sha256(raw)
+
+
+def test_freeze_rejects_geometry_marker_naming_another_forecast(indexed_freeze):
+    freeze, output, _root_ref, publish = indexed_freeze
+    _rewrite_geometry_marker(output, freeze, DIGEST)
+    with pytest.raises(ValueError, match="Index: bytes differ from the bound digest"):
+        publish()
+    assert not (output / "v03-freeze-amendment.json").exists()
+
+
+def test_freeze_rejects_forecast_replaced_during_geometry_read(indexed_freeze, monkeypatch):
+    from validation import v03_predict
+
+    freeze, output, _root_ref, publish = indexed_freeze
+    path = output / freeze["forecast_run"]["path"]
+    original = path.read_bytes()
+    replacement = json.loads(original)
+    replacement["timestamp_utc"] = "2026-12-08T15:00:00.000000+00:00"
+    modified = canonical_json(replacement)
+    _rewrite_geometry_marker(output, freeze, sha256(modified))
+
+    read_geometry_run = v03_predict.read_geometry_run
+
+    def read_with_replacement(*args, **kwargs):
+        path.unlink()
+        path.write_bytes(modified)
+        try:
+            return read_geometry_run(*args, **kwargs)
+        finally:
+            path.write_bytes(original)
+
+    monkeypatch.setattr(v03_predict, "read_geometry_run", read_with_replacement)
+    with pytest.raises(ValueError, match="geometry marker refers to another forecast index"):
+        publish()
+    assert not (output / "v03-freeze-amendment.json").exists()
+
+
+@pytest.mark.parametrize(
+    "field", ("predictions", "sensitivity", "controls", "toolchain", "near_l2")
+)
+def test_freeze_rejects_archive_ref_outside_its_index(indexed_freeze, field):
+    freeze, output, _root_ref, publish = indexed_freeze
+    reference = freeze["controls"]["ldmatrix"] if field == "controls" else freeze[field]
+    (output / "alternate.json").write_bytes((output / reference["path"]).read_bytes())
+    reference["path"] = "alternate.json"
+
+    with pytest.raises(ValueError, match="reference differs from"):
+        publish()
+    assert not (output / "v03-freeze-amendment.json").exists()
+
+
+def test_freeze_rejects_cross_role_hard_links(indexed_freeze):
+    from validation.v03_predict import _verify_distinct_run_files
+
+    freeze, output, root_ref, _publish = indexed_freeze
+    root = v03_approvals.open_root(root_ref, "public_output")
+    try:
+        forecast = v03_approvals.read_run(root, "forecast")
+        geometry = v03_approvals.read_run(root, "geometry")
+        # Index verification already checked semantics. Isolate the inode guard with
+        # two role names sharing both their bytes and their inode.
+        path = output / freeze["near_l2"]["path"]
+        path.unlink()
+        path.hardlink_to(output / freeze["predictions"]["path"])
+        geometry_artifacts = geometry.index["artifacts"]
+        geometry_ref = next(ref for ref in geometry_artifacts if ref["path"] == path.name)
+        geometry_ref["sha256"] = freeze["predictions"]["sha256"]
+        geometry_files = SimpleNamespace(
+            reference=geometry.reference, index={"artifacts": geometry_artifacts}
+        )
+        with pytest.raises(ValueError, match="multiple roles refer to the same path or file"):
+            _verify_distinct_run_files(root, forecast, geometry_files)
+    finally:
+        root.close()

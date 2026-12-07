@@ -1,12 +1,16 @@
 """Prepare one registered NVIDIA configuration for the v0.3 prediction path."""
 
+from validation import v03_approvals
+from validation.holdout import sha256
 from validation.provenance import REPO_ROOT, require_formal_build
 from validation.v02_inputs import TARGETS
+from validation.v02_score import require_digest
 from validation.v03_archives import verify_archives
-from validation.v03_artifacts import publish_result
+from validation.v03_artifacts import Releases, canonical_json, publish_exclusive, read_regular
 from validation.v03_dependencies import APPROVED_SITES, import_closure
 from validation.v03_fits import load_fit_bundle
 from validation.v03_forecast_rows import assemble_case_rows
+from validation.v03_geometry import read_geometry_run
 from validation.v03_method_predictions import method_prediction
 from validation.v03_plan import SCORE_CODE, git, read_published, require_reviewed_code
 from validation.v03_score import (
@@ -271,26 +275,125 @@ def _store_case(archive, cohort, key, forecasts, ir):
     archive["ir"].setdefault(cohort, {})[key] = ir
 
 
+def _freeze_index_sha(freeze, stage):
+    reference = freeze.get(f"{stage}_run")
+    if (
+        type(reference) is not dict
+        or reference.keys() != {"path", "sha256"}
+        or reference["path"] != v03_approvals.index_name(stage)
+    ):
+        raise ValueError(f"Freeze: expected the {stage} index reference")
+    require_digest(reference["sha256"], f"Freeze {stage} index")
+    return reference["sha256"]
+
+
+def _verify_distinct_run_files(root, forecast, geometry):
+    # Reopen by descriptor and verify the bytes when observing the actual inode.
+    references = [forecast.reference, geometry.reference]
+    references.extend(forecast.index["artifacts"])
+    references.extend(geometry.index["artifacts"])
+    paths, identities = set(), set()
+    for reference in references:
+        path = reference["path"]
+        raw, identity = read_regular(root.descriptor, path)
+        if path in paths or identity in identities:
+            raise ValueError("Freeze: multiple roles refer to the same path or file")
+        if sha256(raw) != reference["sha256"]:
+            raise ValueError("Freeze: a verified run file changed")
+        paths.add(path)
+        identities.add(identity)
+
+
+def _verify_freeze_indexes(root, freeze, authorization, identity, prediction_record):
+    forecast_sha = _freeze_index_sha(freeze, "forecast")
+    geometry_sha = _freeze_index_sha(freeze, "geometry")
+    forecast = v03_approvals.read_run(root, "forecast", expected_sha256=forecast_sha)
+    v03_approvals.require_bound_run(
+        forecast, authorization, prediction_record["deployments"]["forecast"], identity
+    )
+    geometry, marker_forecast, _ = read_geometry_run(
+        root,
+        expected_sha256=geometry_sha,
+        authorization=authorization,
+        identity=identity,
+        geometry_deployment_sha256=prediction_record["deployments"]["geometry"],
+        prediction_authorization=prediction_record,
+    )
+    if marker_forecast.reference != forecast.reference:
+        raise ValueError("Freeze: geometry marker refers to another forecast index")
+
+    listed = {
+        ref["path"]: ref for ref in (*forecast.index["artifacts"], *geometry.index["artifacts"])
+    }
+    fields = {
+        "predictions": "v03-predictions.json",
+        "sensitivity": "v03-sensitivity.json",
+        "toolchain": "v03-prediction-toolchain-receipt.json",
+        "near_l2": "v03-near-l2-geometry.json",
+    }
+    if any(freeze.get(field) != listed[name] for field, name in fields.items()):
+        raise ValueError("Freeze: an archive reference differs from its completion index")
+    if freeze.get("controls") != {"ldmatrix": listed["v03-ldmatrix-control.json"]}:
+        raise ValueError("Freeze: the ldmatrix reference differs from the forecast index")
+    _verify_distinct_run_files(root, forecast, geometry)
+
+
 def publish_verified_freeze(
-    root,
-    destination,
     freeze,
     inputs,
     manifest_inputs,
     *,
-    expected_authorization_sha256,
-    expected_deployment_sha256,
-    expected_core_wheel_sha256,
+    authority,
+    checkout,
+    forecast_deployment_path,
+    geometry_deployment_path,
 ):
-    """Publish the local freeze receipt only after validating every bound archive."""
-    verify_archives(
-        root,
-        freeze,
-        inputs,
-        manifest_inputs,
-        CONTROL_IDS,
-        expected_authorization_sha256=expected_authorization_sha256,
-        expected_deployment_sha256=expected_deployment_sha256,
-        expected_core_wheel_sha256=expected_core_wheel_sha256,
+    """Publish under the shared approved root using the caller's pinned freeze authority.
+
+    The caller obtains authority with read_authority(checkout, "freeze"). Both
+    private deployments are read by digest before choosing the publication root.
+    """
+    if (
+        type(authority) is not v03_approvals.Authority
+        or authority.deployment_sha256 is not None
+        or authority.authorization["path"] != v03_approvals.APPROVALS["prediction"][0]
+    ):
+        raise ValueError("Freeze: expected a verified freeze authority")
+    authorization, identity, record = authority.authorization, authority.identity, authority.record
+    core_build = identity["build"]
+    freeze_build = {key: core_build[key] for key in ("commit", "dirty", "result_class")}
+    if (
+        freeze.get("prediction_authorization") != authorization
+        or any(freeze.get(key) != identity[key] for key in ("revision", "tag_object", "profiles"))
+        or freeze.get("build") != freeze_build
+        or freeze["build"]["dirty"] is not False
+    ):
+        raise ValueError("Freeze: authorization or identity differs from the published authority")
+
+    deployments = record["deployments"]
+    forecast = v03_approvals.load_deployment(
+        forecast_deployment_path, "forecast", deployments["forecast"], checkout
     )
-    publish_result(destination, freeze)
+    geometry = v03_approvals.load_deployment(
+        geometry_deployment_path, "geometry", deployments["geometry"], checkout
+    )
+    output = forecast["output_root"]
+    if output != geometry["output_root"]:
+        raise ValueError("Freeze: forecast and geometry require the same approved output root")
+
+    with Releases(lambda: ValueError("Freeze: the output root could not be closed")) as held:
+        root = v03_approvals.open_root(output, "public_output")
+        held.hold("public_output", root.close)
+        _verify_freeze_indexes(root, freeze, authorization, identity, record)
+        verify_archives(
+            output["path"],
+            freeze,
+            inputs,
+            manifest_inputs,
+            CONTROL_IDS,
+            expected_authorization_sha256=authorization["sha256"],
+            expected_deployment_sha256=deployments["forecast"],
+            expected_core_wheel_sha256=core_build["wheel_sha256"],
+        )
+        root.recheck()
+        publish_exclusive(root.descriptor, "v03-freeze-amendment.json", canonical_json(freeze))
