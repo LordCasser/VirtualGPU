@@ -4,7 +4,7 @@ build-backend = "maturin"
 
 [project]
 name = "virtualgpu"
-version = "0.2.0"
+version = "0.3.0"
 description = "Predict the relative performance of GPU kernel variants without the GPU"
 readme = "README.md"
 license = "Apache-2.0"
