@@ -2,13 +2,17 @@
 
 ## 0.3.0
 
+Result on fresh holdouts: GB10 passed and the RTX 4070 failed, so the 0.3.0 exit test failed. The RTX 4070 missed one of its four checks: on attention with a cold cache its ranking gain over the NeuSight-style baseline was 0.026, below the required 0.05. All other checks passed. Details are in [docs/results/v0.3.md](https://github.com/VirtualGPU/VirtualGPU/blob/main/docs/results/v0.3.md).
+
+A failed freeze requirement was relaxed before any holdout prediction.
+
 ### Added
 
+- v0.3 holdout results for GEMM and attention on the RTX 4070 and GB10
 - Optional `pipeline.barrier_step_ns` profile field: each barrier per pipeline step beyond the first costs this much, by warp count
 - `sync_l1_reuse` option for `predict` and `predict_batch`, off by default: CTAs on one SM that read the same synchronous load stage fetch it once
 - Huawei Ascend 910B3 single-MTE2 `L0A/L0B`-decoupled Cube pipeline (`sim.rs`, gated on `cube_vector_split`), isolated AscendC 2D `Nd2Nz` row-issue M2 microbenchmark (`aic_nd2nz_issue_kernel` -> `gmem_load_issue_controlled`, profile `0.3.2-ascend`), and fresh disjoint v3 sealed holdout (`docs/results/ascend910b3-holdout.md`): all 4 cohorts passed (`gemm-warm`: `0.870` tau-b, `0.00%` regret, `99.1%` ordered agreement, `14.0%` median error; `gemm-cold`: `0.929`, `0.00%`, `98.4%`; `attention-warm/cold`: `0.800`, `0.00%`, `88.2%`), lifting `unvalidated_target_ascend` / `unvalidated_feature` for `ascend910b3` while keeping other unvalidated Ascend architectures gated
 - Optional P3a block references for the 14 registered GB10 DRAM MLP plateau points
-
 - Huawei Ascend 910B3 HIVM parser fixes (`hivm.py` fractal NZ tile-shape axis order and skipping `AIC`-only `vbrc` `cbuf` helpers), zero-L2 `stream_spacer` warm timing harness (`cold_probe_ratio = 1.51-1.65`), and fresh disjoint v2 sealed holdout (`docs/results/ascend910b3-holdout.md`): Attention passed both warm and cold (`0.756` tau-b, `0.00%` regret, `23.6%-23.9%` median error); GEMM passed regret (`0.00%/0.09%`) and NeuSight ranking (`+0.131/+0.453`) with `89.8%/86.7%` ordered agreement but trailed `roofline_wave` tau-b (`0.773/0.720` vs `0.803/0.840`), keeping `unvalidated_target_ascend` gating in place
 - Huawei Ascend 910B3 preregistered sealed multi-shape holdout (`validation/ascend-910b3-*`, `docs/results/ascend910b3-holdout.md`): 16 unseen GEMM and Attention shapes across 48 sessions on `0.3.1-ascend`; both Attention cohorts passed (`0.00%` top-5 regret, `+0.089` to `+0.122` tau-b above baselines) while GEMM failed, keeping `unvalidated_target_ascend` gating in place and recording post-hoc frontend and harness findings
 - Post-hoc GB10 microbenchmarks for single-buffer bursts and L2 sharing (`sync-loop-burst`, `l2-paths`), dependent MMA chains (`mma-ilp`) and the attention compute base (`attention_compute`), with their registrations and data
@@ -52,7 +56,7 @@
 - Average equally near barrier step costs and keep existing perturbation draws unchanged when the barrier field is present
 - Preserve the default L2 overlap summation order when tracking SM-local readers for R1
 - The KernelIR's shared memory reads count the MMA operands' `ldmatrix` bytes per warp from the PTX, instead of each operand tile once per CTA (2 to 6 times fewer bytes on the v0.2 holdout configs)
-- Cross-wave L2 reuse: chunks that end together share one stream clock, and re-reads hit per K slice under LRU with the effective L2 capacity. Kept on GB10 microbenchmarks that agree in direction but fail the cross-run capture rule: forward re-reads at 1.5 times L2 or more do not hit in any run (the old clock charged 50% to 90%); from about 0.75 to 1.25 times L2 the hardware steady state is bistable across runs, a known limit; the reversed-walk detail is provisional; the sealed v0.3 holdout decides
+- Cross-wave L2 reuse: chunks that end together share one stream clock, and re-reads hit per K slice under LRU with the effective L2 capacity. Kept on GB10 microbenchmarks that agree in direction but fail the cross-run capture rule: forward re-reads at 1.5 times L2 or more do not hit in any run (the old clock charged 50% to 90%); from about 0.75 to 1.25 times L2 the hardware steady state is bistable across runs, a known limit; the reversed-walk detail is provisional; its standing follows the v0.3 holdout, which passed on GB10 and failed on the RTX 4070
 - Mark the GB10 MLP medians from five independent sweeps as provisional after the dispersion audit and propose long-launch recapture on both GPUs
 - Scale the DRAM streaming bandwidth buffer to at least 16x L2 capacity, map per-architecture unified L1 capacity in `collect_profile.py`, re-collect `rtxpro6000.json` with locked SM clocks and `rtx3070.json` on an idle GPU
 - The L2 miss merging model no longer fails on GPUs with more than 128 SMs

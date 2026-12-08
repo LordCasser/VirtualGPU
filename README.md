@@ -37,7 +37,7 @@ VirtualGPU tries to rule out most candidates on a CPU first, so only a few need 
 
 We test this honestly: the pass rules are written down first, and the real GPU timings stay sealed until every prediction is archived. Each round is scored on how well the predicted order matches the real one (Kendall tau-b), how much slower the best of the top 5 picks is than the true fastest (top-5 regret), and how often the GPU agrees when VirtualGPU says one config is faster. It is compared against a roofline model and a learned NeuSight-style predictor.
 
-In the latest round, [v0.2](docs/results/v0.2.md), the GPU agreed with 87% to 94% of VirtualGPU's "A is faster than B" calls, against 54% to 76% for the baselines. RTX 4070 GEMM passed, but the other kernel and GPU pairs missed the top-5 regret limit or the ranking margin, so the formal result is Fail. In short, when it orders two configs it is usually right, but you should still time the top few on the card. Earlier rounds are in [Phase 1](docs/results/phase1.md) and [Phase 2](docs/results/phase2.md).
+In the latest round, [v0.3](docs/results/v0.3.md), the GPU agreed with 88% to 97% of VirtualGPU's "A is faster than B" calls, against 57% to 76% for the baselines. The best of its top 5 picks was within 1% of the true fastest config in every case group. GB10 passed. The RTX 4070 failed one of its four checks: on attention with a cold cache it beat the learned baseline's ranking by 0.026, short of the required 0.05. So the formal result is GB10 Pass, RTX 4070 Fail. Earlier rounds are in [v0.2](docs/results/v0.2.md), [Phase 1](docs/results/phase1.md) and [Phase 2](docs/results/phase2.md).
 
 Limits:
 
@@ -124,7 +124,7 @@ Bundled profiles:
 | `rtxpro6000` | NVIDIA RTX PRO 6000 Blackwell Server Edition | Not yet |
 | `ascend910b3` | Huawei Ascend 910B3 | Not yet |
 
-How well it does right now: in the latest test (v0.2), when VirtualGPU said one config was faster than another, the real RTX 4070 and GB10 agreed 87% to 94% of the time. The simple baselines we compare against agreed 54% to 76% of the time. The shortlist isn't good enough yet to skip measuring altogether, so v0.2 didn't pass all of its own targets. The numbers are in [docs/results/v0.2.md](docs/results/v0.2.md), and the known gaps are in [design.md](docs/design.md#9-known-limits).
+How well it does right now: in the latest test (v0.3), when VirtualGPU said one config was faster than another, the real RTX 4070 and GB10 agreed 88% to 97% of the time. The baselines we compare against agreed 57% to 76% of the time. GB10 passed every check, and the RTX 4070 missed one ranking margin on attention, so v0.3 didn't pass all of its own targets. The numbers are in [docs/results/v0.3.md](docs/results/v0.3.md), and the known gaps are in [design.md](docs/design.md#9-known-limits).
 
 <br />
 

@@ -6,6 +6,19 @@ The JSON and Markdown records here are evidence. Seals and fits store the paths 
 
 ## Records
 
+### v0.3
+
+| File | What it is |
+| --- | --- |
+| [v03-preregistration.md](v03-preregistration.md) | Protocol and pass criteria, fixed before any label was opened |
+| [v03-freeze-conditions-amendment.md](v03-freeze-conditions-amendment.md), [v03-rtx4070-freeze-use-amendment.md](v03-rtx4070-freeze-use-amendment.md), [v03-matrix-restart-amendment.md](v03-matrix-restart-amendment.md) | Amendments to the freeze conditions, the RTX 4070 profile use and the restart under `v0.3-final-2` |
+| [v03-gemm-holdout.json](v03-gemm-holdout.json), [v03-attention-holdout.json](v03-attention-holdout.json) | Holdout case manifests |
+| [v03-gb10-gemm-seal.json](v03-gb10-gemm-seal.json), [v03-gb10-attention-seal.json](v03-gb10-attention-seal.json), [v03-rtx4070-gemm-seal.json](v03-rtx4070-gemm-seal.json), [v03-rtx4070-attention-seal.json](v03-rtx4070-attention-seal.json) | Seals |
+| [v03-approvals/](v03-approvals/), [v03-score-approval-attempt-2.json](v03-score-approval-attempt-2.json) | Owner approvals |
+| [v03-freeze-amendment.json](v03-freeze-amendment.json), [v03-sensitivity-report.json](v03-sensitivity-report.json) | Prediction freeze and the launch sensitivity report |
+| [v03-label-release.json](v03-label-release.json) | Label opening record |
+| [v03-score.json](v03-score.json), [v03-control-ldmatrix.json](v03-control-ldmatrix.json) | Scores and the separate ldmatrix control |
+
 ### v0.2
 
 | File | What it is |

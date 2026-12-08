@@ -38,6 +38,7 @@ One summary per evaluation, newest first. Each links to its sealed report in `va
 
 | Doc | Evaluation |
 | --- | --- |
+| [results/v0.3.md](results/v0.3.md) | v0.3 on fresh GEMM and attention holdouts, RTX 4070 and GB10 |
 | [results/v0.2.md](results/v0.2.md) | v0.2 on fresh GEMM and attention holdouts, RTX 4070 and GB10 |
 | [results/phase2.md](results/phase2.md) | Phase 2, transfer from the RTX 4070 to the GB10 |
 | [results/phase1.md](results/phase1.md) | Phase 1, GEMM on the RTX 4070 |
