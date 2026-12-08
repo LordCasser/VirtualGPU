@@ -1,0 +1,982 @@
+{
+  "gb10-attention": {
+    "warm": {
+      "paired_configs": 188,
+      "signed_median_error": {
+        "corrected": 0.05005334682283924,
+        "legacy": -0.07424068431517744
+      },
+      "confirmation": true,
+      "descriptive_only": false,
+      "by_num_stages": {
+        "2": {
+          "paired_configs": 76,
+          "signed_median_error": {
+            "corrected": 0.09236646238730739,
+            "legacy": -0.04621902345153728
+          },
+          "confirmation": null,
+          "descriptive_only": true
+        },
+        "3": {
+          "paired_configs": 64,
+          "signed_median_error": {
+            "corrected": 0.0470537118924893,
+            "legacy": -0.07542170600702858
+          },
+          "confirmation": true,
+          "descriptive_only": false
+        },
+        "4": {
+          "paired_configs": 48,
+          "signed_median_error": {
+            "corrected": -0.0026464165331575584,
+            "legacy": -0.12141344348615757
+          },
+          "confirmation": true,
+          "descriptive_only": false
+        }
+      },
+      "missing_paired_configs": {
+        "b1-q20-kv20-s384-d64-full": [],
+        "b2-q12-kv12-s2176-d128-full": [],
+        "b2-q24-kv24-s1407-d64-causal": [],
+        "b1-q28-kv28-s4352-d128-causal": [],
+        "b2-q28-kv7-s1539-d64-full": [],
+        "b1-q36-kv6-s2944-d128-full": [],
+        "b1-q48-kv8-s1985-d64-causal": [],
+        "b2-q32-kv8-s2563-d128-causal": []
+      },
+      "descriptive_rankings": {
+        "b1-q20-kv20-s384-d64-full": {
+          "corrected": {
+            "kendall_tau_b": 0.6943392711141804,
+            "top_five_regret": 0.0
+          },
+          "legacy": {
+            "kendall_tau_b": 0.7316693394536524,
+            "top_five_regret": 0.0
+          }
+        },
+        "b2-q12-kv12-s2176-d128-full": {
+          "corrected": {
+            "kendall_tau_b": 0.6739130434782609,
+            "top_five_regret": 0.0
+          },
+          "legacy": {
+            "kendall_tau_b": 0.7246376811594203,
+            "top_five_regret": 0.0
+          }
+        },
+        "b2-q24-kv24-s1407-d64-causal": {
+          "corrected": {
+            "kendall_tau_b": 0.7246376811594203,
+            "top_five_regret": 0.0027453870284432913
+          },
+          "legacy": {
+            "kendall_tau_b": 0.6811594202898551,
+            "top_five_regret": 0.0027453870284432913
+          }
+        },
+        "b1-q28-kv28-s4352-d128-causal": {
+          "corrected": {
+            "kendall_tau_b": 0.7316017316017316,
+            "top_five_regret": 0.0
+          },
+          "legacy": {
+            "kendall_tau_b": 0.6536796536796536,
+            "top_five_regret": 0.0
+          }
+        },
+        "b2-q28-kv7-s1539-d64-full": {
+          "corrected": {
+            "kendall_tau_b": 0.6304347826086957,
+            "top_five_regret": 0.037355119702673134
+          },
+          "legacy": {
+            "kendall_tau_b": 0.6159420289855072,
+            "top_five_regret": 0.0
+          }
+        },
+        "b1-q36-kv6-s2944-d128-full": {
+          "corrected": {
+            "kendall_tau_b": 0.7101449275362319,
+            "top_five_regret": 0.0
+          },
+          "legacy": {
+            "kendall_tau_b": 0.7391304347826086,
+            "top_five_regret": 0.0
+          }
+        },
+        "b1-q48-kv8-s1985-d64-causal": {
+          "corrected": {
+            "kendall_tau_b": 0.6594202898550725,
+            "top_five_regret": 0.0
+          },
+          "legacy": {
+            "kendall_tau_b": 0.6086956521739131,
+            "top_five_regret": 0.0
+          }
+        },
+        "b2-q32-kv8-s2563-d128-causal": {
+          "corrected": {
+            "kendall_tau_b": 0.5411255411255411,
+            "top_five_regret": 0.030880301271879684
+          },
+          "legacy": {
+            "kendall_tau_b": 0.5411255411255411,
+            "top_five_regret": 0.030880301271879684
+          }
+        }
+      }
+    },
+    "cold": {
+      "paired_configs": 188,
+      "signed_median_error": {
+        "corrected": 0.05909873632000717,
+        "legacy": -0.06442446594472617
+      },
+      "confirmation": true,
+      "descriptive_only": false,
+      "by_num_stages": {
+        "2": {
+          "paired_configs": 76,
+          "signed_median_error": {
+            "corrected": 0.14451853948679294,
+            "legacy": -0.015694754236131647
+          },
+          "confirmation": null,
+          "descriptive_only": true
+        },
+        "3": {
+          "paired_configs": 64,
+          "signed_median_error": {
+            "corrected": 0.06269578070344439,
+            "legacy": -0.062085864942349855
+          },
+          "confirmation": false,
+          "descriptive_only": false
+        },
+        "4": {
+          "paired_configs": 48,
+          "signed_median_error": {
+            "corrected": -0.006790744966473972,
+            "legacy": -0.11805242061165233
+          },
+          "confirmation": true,
+          "descriptive_only": false
+        }
+      },
+      "missing_paired_configs": {
+        "b1-q20-kv20-s384-d64-full": [],
+        "b2-q12-kv12-s2176-d128-full": [],
+        "b2-q24-kv24-s1407-d64-causal": [],
+        "b1-q28-kv28-s4352-d128-causal": [],
+        "b2-q28-kv7-s1539-d64-full": [],
+        "b1-q36-kv6-s2944-d128-full": [],
+        "b1-q48-kv8-s1985-d64-causal": [],
+        "b2-q32-kv8-s2563-d128-causal": []
+      },
+      "descriptive_rankings": {
+        "b1-q20-kv20-s384-d64-full": {
+          "corrected": {
+            "kendall_tau_b": 0.6715074579925807,
+            "top_five_regret": 0.0
+          },
+          "legacy": {
+            "kendall_tau_b": 0.7441028588566435,
+            "top_five_regret": 0.0
+          }
+        },
+        "b2-q12-kv12-s2176-d128-full": {
+          "corrected": {
+            "kendall_tau_b": 0.6739130434782609,
+            "top_five_regret": 0.0
+          },
+          "legacy": {
+            "kendall_tau_b": 0.7246376811594203,
+            "top_five_regret": 0.0
+          }
+        },
+        "b2-q24-kv24-s1407-d64-causal": {
+          "corrected": {
+            "kendall_tau_b": 0.6884057971014492,
+            "top_five_regret": 0.012308953369755127
+          },
+          "legacy": {
+            "kendall_tau_b": 0.644927536231884,
+            "top_five_regret": 0.0
+          }
+        },
+        "b1-q28-kv28-s4352-d128-causal": {
+          "corrected": {
+            "kendall_tau_b": 0.7142857142857143,
+            "top_five_regret": 0.0
+          },
+          "legacy": {
+            "kendall_tau_b": 0.6363636363636364,
+            "top_five_regret": 0.0
+          }
+        },
+        "b2-q28-kv7-s1539-d64-full": {
+          "corrected": {
+            "kendall_tau_b": 0.5942028985507246,
+            "top_five_regret": 0.03145805358881071
+          },
+          "legacy": {
+            "kendall_tau_b": 0.5869565217391305,
+            "top_five_regret": 0.0018626772869114738
+          }
+        },
+        "b1-q36-kv6-s2944-d128-full": {
+          "corrected": {
+            "kendall_tau_b": 0.7391304347826086,
+            "top_five_regret": 0.0
+          },
+          "legacy": {
+            "kendall_tau_b": 0.7391304347826086,
+            "top_five_regret": 0.0
+          }
+        },
+        "b1-q48-kv8-s1985-d64-causal": {
+          "corrected": {
+            "kendall_tau_b": 0.6159420289855072,
+            "top_five_regret": 0.0
+          },
+          "legacy": {
+            "kendall_tau_b": 0.5942028985507246,
+            "top_five_regret": 0.0
+          }
+        },
+        "b2-q32-kv8-s2563-d128-causal": {
+          "corrected": {
+            "kendall_tau_b": 0.5411255411255411,
+            "top_five_regret": 0.027431175563913168
+          },
+          "legacy": {
+            "kendall_tau_b": 0.5411255411255411,
+            "top_five_regret": 0.027431175563913168
+          }
+        }
+      }
+    }
+  },
+  "gb10-gemm": {
+    "warm": {
+      "paired_configs": 324,
+      "signed_median_error": {
+        "corrected": -0.10684014373195078,
+        "legacy": -0.10684013416359739
+      },
+      "confirmation": false,
+      "descriptive_only": false,
+      "by_num_stages": {},
+      "missing_paired_configs": {
+        "v03-gb10-decode-small": [],
+        "v03-gb10-decode-wide": [],
+        "v03-gb10-mask-mnk-small": [],
+        "v03-gb10-mask-mnk-wide": [],
+        "v03-gb10-wave-below": [],
+        "v03-gb10-wave-exact": [],
+        "v03-gb10-wave-above": [],
+        "v03-gb10-prefill-small": [],
+        "v03-gb10-prefill-wide": []
+      },
+      "descriptive_rankings": {
+        "v03-gb10-decode-small": {
+          "corrected": {
+            "kendall_tau_b": 0.10101525445522107,
+            "top_five_regret": 0.04708558583036915
+          },
+          "legacy": {
+            "kendall_tau_b": 0.10101525445522107,
+            "top_five_regret": 0.04708558583036915
+          }
+        },
+        "v03-gb10-decode-wide": {
+          "corrected": {
+            "kendall_tau_b": 0.8099970605472825,
+            "top_five_regret": 0.0
+          },
+          "legacy": {
+            "kendall_tau_b": 0.8230090615199296,
+            "top_five_regret": 0.0
+          }
+        },
+        "v03-gb10-mask-mnk-small": {
+          "corrected": {
+            "kendall_tau_b": 0.5982980511087748,
+            "top_five_regret": 0.0
+          },
+          "legacy": {
+            "kendall_tau_b": 0.6669552045146997,
+            "top_five_regret": 0.0
+          }
+        },
+        "v03-gb10-mask-mnk-wide": {
+          "corrected": {
+            "kendall_tau_b": 0.7813837935245747,
+            "top_five_regret": 0.002776749954761737
+          },
+          "legacy": {
+            "kendall_tau_b": 0.7813837935245747,
+            "top_five_regret": 0.002776749954761737
+          }
+        },
+        "v03-gb10-wave-below": {
+          "corrected": {
+            "kendall_tau_b": 0.6529626700257871,
+            "top_five_regret": 0.0
+          },
+          "legacy": {
+            "kendall_tau_b": 0.6562856352676486,
+            "top_five_regret": 0.0
+          }
+        },
+        "v03-gb10-wave-exact": {
+          "corrected": {
+            "kendall_tau_b": 0.6252924269813173,
+            "top_five_regret": 0.009656233201292386
+          },
+          "legacy": {
+            "kendall_tau_b": 0.6252924269813173,
+            "top_five_regret": 0.009656233201292386
+          }
+        },
+        "v03-gb10-wave-above": {
+          "corrected": {
+            "kendall_tau_b": 0.886428366161583,
+            "top_five_regret": 0.0
+          },
+          "legacy": {
+            "kendall_tau_b": 0.8768280589468367,
+            "top_five_regret": 0.0
+          }
+        },
+        "v03-gb10-prefill-small": {
+          "corrected": {
+            "kendall_tau_b": 0.7523809523809524,
+            "top_five_regret": 0.0
+          },
+          "legacy": {
+            "kendall_tau_b": 0.7587301587301587,
+            "top_five_regret": 0.0
+          }
+        },
+        "v03-gb10-prefill-wide": {
+          "corrected": {
+            "kendall_tau_b": 0.819047619047619,
+            "top_five_regret": 0.0
+          },
+          "legacy": {
+            "kendall_tau_b": 0.8285714285714286,
+            "top_five_regret": 0.0
+          }
+        }
+      }
+    },
+    "cold": {
+      "paired_configs": 324,
+      "signed_median_error": {
+        "corrected": -0.1093381685113427,
+        "legacy": -0.11303053046498113
+      },
+      "confirmation": true,
+      "descriptive_only": false,
+      "by_num_stages": {},
+      "missing_paired_configs": {
+        "v03-gb10-decode-small": [],
+        "v03-gb10-decode-wide": [],
+        "v03-gb10-mask-mnk-small": [],
+        "v03-gb10-mask-mnk-wide": [],
+        "v03-gb10-wave-below": [],
+        "v03-gb10-wave-exact": [],
+        "v03-gb10-wave-above": [],
+        "v03-gb10-prefill-small": [],
+        "v03-gb10-prefill-wide": []
+      },
+      "descriptive_rankings": {
+        "v03-gb10-decode-small": {
+          "corrected": {
+            "kendall_tau_b": 0.7798377643943066,
+            "top_five_regret": 0.0033236870627850745
+          },
+          "legacy": {
+            "kendall_tau_b": 0.7798377643943066,
+            "top_five_regret": 0.0033236870627850745
+          }
+        },
+        "v03-gb10-decode-wide": {
+          "corrected": {
+            "kendall_tau_b": 0.816503061033606,
+            "top_five_regret": 0.0
+          },
+          "legacy": {
+            "kendall_tau_b": 0.8230090615199296,
+            "top_five_regret": 0.0
+          }
+        },
+        "v03-gb10-mask-mnk-small": {
+          "corrected": {
+            "kendall_tau_b": 0.6081062158810497,
+            "top_five_regret": 0.0
+          },
+          "legacy": {
+            "kendall_tau_b": 0.6375307101978747,
+            "top_five_regret": 0.0
+          }
+        },
+        "v03-gb10-mask-mnk-wide": {
+          "corrected": {
+            "kendall_tau_b": 0.7813837935245747,
+            "top_five_regret": 0.0011226851085524014
+          },
+          "legacy": {
+            "kendall_tau_b": 0.7813837935245747,
+            "top_five_regret": 0.0011226851085524014
+          }
+        },
+        "v03-gb10-wave-below": {
+          "corrected": {
+            "kendall_tau_b": 0.6691594019464212,
+            "top_five_regret": 0.0
+          },
+          "legacy": {
+            "kendall_tau_b": 0.6725647933049271,
+            "top_five_regret": 0.0
+          }
+        },
+        "v03-gb10-wave-exact": {
+          "corrected": {
+            "kendall_tau_b": 0.6618481919214688,
+            "top_five_regret": 0.0
+          },
+          "legacy": {
+            "kendall_tau_b": 0.6618481919214688,
+            "top_five_regret": 0.0
+          }
+        },
+        "v03-gb10-wave-above": {
+          "corrected": {
+            "kendall_tau_b": 0.8787627667153272,
+            "top_five_regret": 0.0
+          },
+          "legacy": {
+            "kendall_tau_b": 0.865910660437955,
+            "top_five_regret": 0.0
+          }
+        },
+        "v03-gb10-prefill-small": {
+          "corrected": {
+            "kendall_tau_b": 0.7492063492063492,
+            "top_five_regret": 0.0
+          },
+          "legacy": {
+            "kendall_tau_b": 0.7682539682539683,
+            "top_five_regret": 0.0
+          }
+        },
+        "v03-gb10-prefill-wide": {
+          "corrected": {
+            "kendall_tau_b": 0.8063492063492064,
+            "top_five_regret": 0.0
+          },
+          "legacy": {
+            "kendall_tau_b": 0.8095238095238095,
+            "top_five_regret": 0.0
+          }
+        }
+      }
+    }
+  },
+  "rtx4070-attention": {
+    "warm": {
+      "paired_configs": 188,
+      "signed_median_error": {
+        "corrected": 0.11857390252729327,
+        "legacy": 0.0371919741439255
+      },
+      "confirmation": false,
+      "descriptive_only": false,
+      "by_num_stages": {
+        "2": {
+          "paired_configs": 76,
+          "signed_median_error": {
+            "corrected": 0.1632250671152674,
+            "legacy": 0.07197589668100612
+          },
+          "confirmation": null,
+          "descriptive_only": true
+        },
+        "3": {
+          "paired_configs": 64,
+          "signed_median_error": {
+            "corrected": 0.10525539189336386,
+            "legacy": 0.026986639090082365
+          },
+          "confirmation": false,
+          "descriptive_only": false
+        },
+        "4": {
+          "paired_configs": 48,
+          "signed_median_error": {
+            "corrected": 0.05785903958670979,
+            "legacy": -0.008170470584452638
+          },
+          "confirmation": false,
+          "descriptive_only": false
+        }
+      },
+      "missing_paired_configs": {
+        "b1-q16-kv16-s640-d64-full": [],
+        "b2-q16-kv16-s2688-d128-full": [],
+        "b2-q20-kv20-s1217-d64-causal": [],
+        "b1-q24-kv24-s3840-d128-causal": [],
+        "b2-q24-kv6-s1347-d64-full": [],
+        "b1-q32-kv4-s3328-d128-full": [],
+        "b1-q32-kv8-s1795-d64-causal": [],
+        "b2-q24-kv6-s2305-d128-causal": []
+      },
+      "descriptive_rankings": {
+        "b1-q16-kv16-s640-d64-full": {
+          "corrected": {
+            "kendall_tau_b": 0.5783276141721818,
+            "top_five_regret": 0.0
+          },
+          "legacy": {
+            "kendall_tau_b": 0.5936475509714448,
+            "top_five_regret": 0.0
+          }
+        },
+        "b2-q16-kv16-s2688-d128-full": {
+          "corrected": {
+            "kendall_tau_b": 0.7028985507246377,
+            "top_five_regret": 0.0
+          },
+          "legacy": {
+            "kendall_tau_b": 0.6884057971014492,
+            "top_five_regret": 0.0313496191480811
+          }
+        },
+        "b2-q20-kv20-s1217-d64-causal": {
+          "corrected": {
+            "kendall_tau_b": 0.6109131300175179,
+            "top_five_regret": 0.005847912408706968
+          },
+          "legacy": {
+            "kendall_tau_b": 0.7054592096630862,
+            "top_five_regret": 0.0
+          }
+        },
+        "b1-q24-kv24-s3840-d128-causal": {
+          "corrected": {
+            "kendall_tau_b": 0.670995670995671,
+            "top_five_regret": 0.0
+          },
+          "legacy": {
+            "kendall_tau_b": 0.645021645021645,
+            "top_five_regret": 0.017117107731578596
+          }
+        },
+        "b2-q24-kv6-s1347-d64-full": {
+          "corrected": {
+            "kendall_tau_b": 0.2763654635793533,
+            "top_five_regret": 0.04834605447215168
+          },
+          "legacy": {
+            "kendall_tau_b": 0.31272934036611033,
+            "top_five_regret": 0.038167933843511914
+          }
+        },
+        "b1-q32-kv4-s3328-d128-full": {
+          "corrected": {
+            "kendall_tau_b": 0.7536231884057971,
+            "top_five_regret": 0.0
+          },
+          "legacy": {
+            "kendall_tau_b": 0.6956521739130435,
+            "top_five_regret": 0.04708294816185732
+          }
+        },
+        "b1-q32-kv8-s1795-d64-causal": {
+          "corrected": {
+            "kendall_tau_b": 0.6545497821616263,
+            "top_five_regret": 0.0
+          },
+          "legacy": {
+            "kendall_tau_b": 0.6254586807322207,
+            "top_five_regret": 0.0
+          }
+        },
+        "b2-q24-kv6-s2305-d128-causal": {
+          "corrected": {
+            "kendall_tau_b": 0.5497835497835498,
+            "top_five_regret": 0.0
+          },
+          "legacy": {
+            "kendall_tau_b": 0.5324675324675324,
+            "top_five_regret": 0.007013711825957891
+          }
+        }
+      }
+    },
+    "cold": {
+      "paired_configs": 188,
+      "signed_median_error": {
+        "corrected": 0.10530396682001575,
+        "legacy": 0.0297081054264704
+      },
+      "confirmation": false,
+      "descriptive_only": false,
+      "by_num_stages": {
+        "2": {
+          "paired_configs": 76,
+          "signed_median_error": {
+            "corrected": 0.1696727379490558,
+            "legacy": 0.06279515035314942
+          },
+          "confirmation": null,
+          "descriptive_only": true
+        },
+        "3": {
+          "paired_configs": 64,
+          "signed_median_error": {
+            "corrected": 0.08851732232691045,
+            "legacy": 0.006319790688137816
+          },
+          "confirmation": false,
+          "descriptive_only": false
+        },
+        "4": {
+          "paired_configs": 48,
+          "signed_median_error": {
+            "corrected": 0.04035551514249258,
+            "legacy": -0.017702891375797503
+          },
+          "confirmation": false,
+          "descriptive_only": false
+        }
+      },
+      "missing_paired_configs": {
+        "b1-q16-kv16-s640-d64-full": [],
+        "b2-q16-kv16-s2688-d128-full": [],
+        "b2-q20-kv20-s1217-d64-causal": [],
+        "b1-q24-kv24-s3840-d128-causal": [],
+        "b2-q24-kv6-s1347-d64-full": [],
+        "b1-q32-kv4-s3328-d128-full": [],
+        "b1-q32-kv8-s1795-d64-causal": [],
+        "b2-q24-kv6-s2305-d128-causal": []
+      },
+      "descriptive_rankings": {
+        "b1-q16-kv16-s640-d64-full": {
+          "corrected": {
+            "kendall_tau_b": 0.5136502561511926,
+            "top_five_regret": 0.0
+          },
+          "legacy": {
+            "kendall_tau_b": 0.5136502561511926,
+            "top_five_regret": 0.0
+          }
+        },
+        "b2-q16-kv16-s2688-d128-full": {
+          "corrected": {
+            "kendall_tau_b": 0.7101449275362319,
+            "top_five_regret": 0.0
+          },
+          "legacy": {
+            "kendall_tau_b": 0.6956521739130435,
+            "top_five_regret": 0.03217229195241722
+          }
+        },
+        "b2-q20-kv20-s1217-d64-causal": {
+          "corrected": {
+            "kendall_tau_b": 0.5507246376811594,
+            "top_five_regret": 0.0
+          },
+          "legacy": {
+            "kendall_tau_b": 0.6231884057971014,
+            "top_five_regret": 0.0
+          }
+        },
+        "b1-q24-kv24-s3840-d128-causal": {
+          "corrected": {
+            "kendall_tau_b": 0.670995670995671,
+            "top_five_regret": 0.0
+          },
+          "legacy": {
+            "kendall_tau_b": 0.645021645021645,
+            "top_five_regret": 0.0223429539065636
+          }
+        },
+        "b2-q24-kv6-s1347-d64-full": {
+          "corrected": {
+            "kendall_tau_b": 0.21493945685242064,
+            "top_five_regret": 0.04936705801616359
+          },
+          "legacy": {
+            "kendall_tau_b": 0.25865595655121804,
+            "top_five_regret": 0.05569618313220137
+          }
+        },
+        "b1-q32-kv4-s3328-d128-full": {
+          "corrected": {
+            "kendall_tau_b": 0.7246376811594203,
+            "top_five_regret": 0.0
+          },
+          "legacy": {
+            "kendall_tau_b": 0.6884057971014492,
+            "top_five_regret": 0.04762722199651037
+          }
+        },
+        "b1-q32-kv8-s1795-d64-causal": {
+          "corrected": {
+            "kendall_tau_b": 0.6836408835910319,
+            "top_five_regret": 0.0
+          },
+          "legacy": {
+            "kendall_tau_b": 0.7054592096630862,
+            "top_five_regret": 0.0
+          }
+        },
+        "b2-q24-kv6-s2305-d128-causal": {
+          "corrected": {
+            "kendall_tau_b": 0.5411255411255411,
+            "top_five_regret": 0.0
+          },
+          "legacy": {
+            "kendall_tau_b": 0.49783549783549785,
+            "top_five_regret": 0.008882290584697916
+          }
+        }
+      }
+    }
+  },
+  "rtx4070-gemm": {
+    "warm": {
+      "paired_configs": 324,
+      "signed_median_error": {
+        "corrected": -0.025403451880862182,
+        "legacy": -0.043245355413241815
+      },
+      "confirmation": true,
+      "descriptive_only": false,
+      "by_num_stages": {},
+      "missing_paired_configs": {
+        "v03-rtx4070-decode-small": [],
+        "v03-rtx4070-decode-wide": [],
+        "v03-rtx4070-mask-mnk-small": [],
+        "v03-rtx4070-mask-mnk-wide": [],
+        "v03-rtx4070-wave-below": [],
+        "v03-rtx4070-wave-exact": [],
+        "v03-rtx4070-wave-above": [],
+        "v03-rtx4070-prefill-small": [],
+        "v03-rtx4070-prefill-wide": []
+      },
+      "descriptive_rankings": {
+        "v03-rtx4070-decode-small": {
+          "corrected": {
+            "kendall_tau_b": 0.7737116451812811,
+            "top_five_regret": 0.0
+          },
+          "legacy": {
+            "kendall_tau_b": 0.7929215584977071,
+            "top_five_regret": 0.0
+          }
+        },
+        "v03-rtx4070-decode-wide": {
+          "corrected": {
+            "kendall_tau_b": 0.6404562437012846,
+            "top_five_regret": 0.0034602340955112165
+          },
+          "legacy": {
+            "kendall_tau_b": 0.741792630073702,
+            "top_five_regret": 0.0034602340955112165
+          }
+        },
+        "v03-rtx4070-mask-mnk-small": {
+          "corrected": {
+            "kendall_tau_b": 0.8252137796361483,
+            "top_five_regret": 0.0
+          },
+          "legacy": {
+            "kendall_tau_b": 0.7956244409240951,
+            "top_five_regret": 0.0
+          }
+        },
+        "v03-rtx4070-mask-mnk-wide": {
+          "corrected": {
+            "kendall_tau_b": 0.6543972206186159,
+            "top_five_regret": 0.0
+          },
+          "legacy": {
+            "kendall_tau_b": 0.536605720907265,
+            "top_five_regret": 0.0
+          }
+        },
+        "v03-rtx4070-wave-below": {
+          "corrected": {
+            "kendall_tau_b": 0.8269012670838255,
+            "top_five_regret": 0.0
+          },
+          "legacy": {
+            "kendall_tau_b": 0.8171186946589962,
+            "top_five_regret": 0.0
+          }
+        },
+        "v03-rtx4070-wave-exact": {
+          "corrected": {
+            "kendall_tau_b": 0.7812904714102975,
+            "top_five_regret": 0.007042204447024192
+          },
+          "legacy": {
+            "kendall_tau_b": 0.7910838780179137,
+            "top_five_regret": 0.0
+          }
+        },
+        "v03-rtx4070-wave-above": {
+          "corrected": {
+            "kendall_tau_b": 0.821657092652863,
+            "top_five_regret": 0.0
+          },
+          "legacy": {
+            "kendall_tau_b": 0.8471348319599286,
+            "top_five_regret": 0.0
+          }
+        },
+        "v03-rtx4070-prefill-small": {
+          "corrected": {
+            "kendall_tau_b": 0.6666668776306884,
+            "top_five_regret": 0.034843166354755484
+          },
+          "legacy": {
+            "kendall_tau_b": 0.6199220899054871,
+            "top_five_regret": 0.034843166354755484
+          }
+        },
+        "v03-rtx4070-prefill-wide": {
+          "corrected": {
+            "kendall_tau_b": 0.671962086468197,
+            "top_five_regret": 0.04410144921676684
+          },
+          "legacy": {
+            "kendall_tau_b": 0.6497222065378075,
+            "top_five_regret": 0.04410144921676684
+          }
+        }
+      }
+    },
+    "cold": {
+      "paired_configs": 324,
+      "signed_median_error": {
+        "corrected": -0.012320650064673755,
+        "legacy": -0.025753336973132923
+      },
+      "confirmation": true,
+      "descriptive_only": false,
+      "by_num_stages": {},
+      "missing_paired_configs": {
+        "v03-rtx4070-decode-small": [],
+        "v03-rtx4070-decode-wide": [],
+        "v03-rtx4070-mask-mnk-small": [],
+        "v03-rtx4070-mask-mnk-wide": [],
+        "v03-rtx4070-wave-below": [],
+        "v03-rtx4070-wave-exact": [],
+        "v03-rtx4070-wave-above": [],
+        "v03-rtx4070-prefill-small": [],
+        "v03-rtx4070-prefill-wide": []
+      },
+      "descriptive_rankings": {
+        "v03-rtx4070-decode-small": {
+          "corrected": {
+            "kendall_tau_b": 0.8611157093319259,
+            "top_five_regret": 0.0
+          },
+          "legacy": {
+            "kendall_tau_b": 0.8578477180251634,
+            "top_five_regret": 0.0
+          }
+        },
+        "v03-rtx4070-decode-wide": {
+          "corrected": {
+            "kendall_tau_b": 0.6656362352645347,
+            "top_five_regret": 0.0
+          },
+          "legacy": {
+            "kendall_tau_b": 0.7538742706210687,
+            "top_five_regret": 0.0
+          }
+        },
+        "v03-rtx4070-mask-mnk-small": {
+          "corrected": {
+            "kendall_tau_b": 0.8110703109559301,
+            "top_five_regret": 0.0030959989439725
+          },
+          "legacy": {
+            "kendall_tau_b": 0.7814571961542937,
+            "top_five_regret": 0.0030959989439725
+          }
+        },
+        "v03-rtx4070-mask-mnk-wide": {
+          "corrected": {
+            "kendall_tau_b": 0.6548467320100501,
+            "top_five_regret": 0.0
+          },
+          "legacy": {
+            "kendall_tau_b": 0.5366789006698907,
+            "top_five_regret": 0.0
+          }
+        },
+        "v03-rtx4070-wave-below": {
+          "corrected": {
+            "kendall_tau_b": 0.7821768066353318,
+            "top_five_regret": 0.0
+          },
+          "legacy": {
+            "kendall_tau_b": 0.7741418345707707,
+            "top_five_regret": 0.0
+          }
+        },
+        "v03-rtx4070-wave-exact": {
+          "corrected": {
+            "kendall_tau_b": 0.7414324089985016,
+            "top_five_regret": 0.007246326379626966
+          },
+          "legacy": {
+            "kendall_tau_b": 0.7458636410607752,
+            "top_five_regret": 0.0
+          }
+        },
+        "v03-rtx4070-wave-above": {
+          "corrected": {
+            "kendall_tau_b": 0.8223131064041936,
+            "top_five_regret": 0.0
+          },
+          "legacy": {
+            "kendall_tau_b": 0.8414366670182447,
+            "top_five_regret": 0.0
+          }
+        },
+        "v03-rtx4070-prefill-small": {
+          "corrected": {
+            "kendall_tau_b": 0.6560509554140127,
+            "top_five_regret": 0.03119582595586534
+          },
+          "legacy": {
+            "kendall_tau_b": 0.6156307670397739,
+            "top_five_regret": 0.03119582595586534
+          }
+        },
+        "v03-rtx4070-prefill-wide": {
+          "corrected": {
+            "kendall_tau_b": 0.662430709355173,
+            "top_five_regret": 0.04292791008354668
+          },
+          "legacy": {
+            "kendall_tau_b": 0.6370137037204421,
+            "top_five_regret": 0.04292791008354668
+          }
+        }
+      }
+    }
+  }
+}
