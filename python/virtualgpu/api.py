@@ -91,6 +91,16 @@ def _core_predictions(
     ]
 
 
+def _ir_target(ir: Any) -> dict[str, str] | None:
+    # Malformed IR is left to the core, which reports it as unsupported.
+    try:
+        metadata = (json.loads(ir) if isinstance(ir, str) else ir)["metadata"]
+        target = {"vendor": metadata["target_vendor"], "arch": metadata["target_arch"]}
+    except (ValueError, TypeError, KeyError):
+        return None
+    return target if all(isinstance(v, str) for v in target.values()) else None
+
+
 def _prediction_records(
     extracted: Mapping[str, dict[str, Any]],
     profile: tuple[str, dict[str, Any]],
@@ -117,12 +127,11 @@ def _prediction_records(
         }
         if item["status"] == "ok":
             raw = dict(next(predictions))
-            ir = item["ir"]
-            metadata = (json.loads(ir) if isinstance(ir, str) else ir)["metadata"]
-            target = {"vendor": metadata["target_vendor"], "arch": metadata["target_arch"]}
-            rec["ir_target"] = target
-            if target["vendor"] != identity["vendor"] or target["arch"] != identity["arch"]:
-                rec["target_diagnostic"] = "ir_profile_target_mismatch"
+            target = _ir_target(item["ir"])
+            if target is not None:
+                rec["ir_target"] = target
+                if target["vendor"] != identity["vendor"] or target["arch"] != identity["arch"]:
+                    rec["target_diagnostic"] = "ir_profile_target_mismatch"
         else:
             raw = {"status": "unsupported", "reason": item["reason"]}
         rec["status"] = raw.pop("status")
@@ -189,7 +198,9 @@ def extract_gemm_configs(
         config_id, cfg = normalize_gemm_config(entry, index)
         if config_id in named_configs:
             raise ValueError(f"Duplicate config_id: {config_id!r}")
-        if out_path is not None and Path(f"{config_id}.json").name != f"{config_id}.json":
+        if out_path is not None and (
+            not config_id or Path(f"{config_id}.json").name != f"{config_id}.json"
+        ):
             raise ValueError(f"Exported config_id must be a filename component: {config_id!r}")
         named_configs[config_id] = cfg
     if out_path is not None:

@@ -1288,3 +1288,10 @@ def test_synthetic_gemm_call_honors_shape_over_kernel_defaults():
     args, _ = prepare_gemm_call(fn, None, {}, "f16", 64, 64, 32, None, None, None)
     assert [args[k] for k in ("M", "N", "K")] == [64, 64, 32]
     assert all(isinstance(args[k], MockTensor) for k in ("A", "B", "C"))
+
+
+def test_resolve_layout_rejects_bool_strides():
+    from virtualgpu.frontend.gemm_layout import resolve_layout
+
+    with pytest.raises(ValueError, match="integers"):
+        resolve_layout({"stride_ak": True}, 64, 64, None, None, None)

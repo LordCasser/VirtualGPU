@@ -50,6 +50,22 @@ def test_vendor_mismatch_reported_for_unsupported_ir(ir):
     assert record["target_diagnostic"] == "ir_profile_target_mismatch"
 
 
+@pytest.mark.parametrize("bad", ["{not json", "{}", '{"metadata": {}}'])
+def test_malformed_ir_raises_the_core_error(bad):
+    with pytest.raises(ValueError):
+        api.predict_kernel_ir(bad, PROFILE, case_id="case", config_id="gemm", draws=0)
+
+
+def test_record_without_target_metadata_skips_the_target(ir):
+    core = SimpleNamespace(predict=Mock(return_value={"status": "unsupported", "reason": "x"}))
+    del ir["metadata"]["target_vendor"]
+    record = api.predict_kernel_ir(
+        ir, PROFILE, case_id="case", config_id="gemm", draws=0, core_module=core
+    )
+    assert record["status"] == "unsupported"
+    assert "ir_target" not in record
+
+
 @pytest.mark.parametrize("by_name", [True, False])
 def test_cli_hashes_exact_profile_file_bytes(ir, tmp_path, monkeypatch, capsys, by_name):
     profile_path = tmp_path / "crlf-test.json"
