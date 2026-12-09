@@ -10,6 +10,9 @@
 
 - Make pairwise 5% verdicts symmetric when swapping variants and derive canonical config IDs in autotune so tied shortlists do not depend on input order
 - The package reports version 0.3.0 when the native core is missing, instead of 0.2.0
+- Invalidate cached compilation results when a JIT dependency changes, and preserve supported GEMM row strides in the IR and its cache
+- Export each set of IRs into a new directory, report the compiled target alongside the profile, and share profile draws across multi-config predictions
+- Bundle the measured GPU profiles in wheels built directly from a source checkout
 
 ## 0.3.0
 
@@ -63,9 +66,6 @@ A failed freeze requirement was relaxed before any holdout prediction.
 
 ### Fixed
 
-- Invalidate cached compilation results when a JIT dependency changes, and preserve supported GEMM row strides in the IR and its cache
-- Export each set of IRs into a new directory, report the compiled target alongside the profile, and share profile draws across multi-config predictions
-- Bundle the measured GPU profiles in wheels built directly from a source checkout
 - Preserve DRAM bytes and member round-trip costs when R1 groups main-loop loads
 - Average equally near barrier step costs and keep existing perturbation draws unchanged when the barrier field is present
 - Preserve the default L2 overlap summation order when tracking SM-local readers for R1

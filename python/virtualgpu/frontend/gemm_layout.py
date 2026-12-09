@@ -53,6 +53,8 @@ def resolve_layout(
             raise ValueError(
                 f"{tensor}: explicit strides {explicit} disagree with kernel arguments {actual}"
             )
+        if any(not isinstance(v, int) or isinstance(v, bool) for v in actual):
+            raise ValueError(f"{tensor}: strides must be integers, got {actual}")
         if actual[1] != 1 or actual[0] < width:
             raise ValueError(
                 f"unsupported GEMM layout for {tensor}: strides {actual}; "
