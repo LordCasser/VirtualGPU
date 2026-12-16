@@ -943,8 +943,13 @@ def test_formal_preserves_host_void_and_scores_three_processes(
         r1.score_archive(bundle, directory, args.freeze_sha256, record)
 
 
-def test_every_dependency_is_bound_and_unrelated_main_changes_are_ignored(monkeypatch):
+def test_every_dependency_is_bound_and_unrelated_main_changes_are_ignored(
+    monkeypatch, r1_frozen_sources
+):
+    root, frozen = r1_frozen_sources
+    monkeypatch.setattr(r1, "ROOT", root)
     inventory = r1.source_bindings()
+    assert inventory == frozen
     assert inventory.keys() == set(r1.SOURCES)
     assert {
         "python/virtualgpu/__init__.py",

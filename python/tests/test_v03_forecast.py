@@ -1,6 +1,7 @@
 """Exercise the formal forecast entry with synthetic inputs only."""
 
 import os
+from functools import partial
 
 import pytest
 
@@ -813,9 +814,15 @@ def _synthetic_stage2_families(passed=True):
     return out
 
 
-def _build_formal_forecast_env(
+@pytest.fixture(name="_build_formal_forecast_env")
+def formal_forecast_env(v03_final_checkout):
+    return partial(_prepare_formal_forecast_env, source_root=v03_final_checkout)
+
+
+def _prepare_formal_forecast_env(
     base,
     *,
+    source_root,
     expectation_mutator=None,
     fit_expectation_mutator=None,
     toolchain_mutator=None,
@@ -835,7 +842,7 @@ def _build_formal_forecast_env(
     import json
     from pathlib import Path
 
-    from validation import v03_approvals, v03_fits, v03_plan
+    from validation import v03_approvals, v03_fits
     from validation.v03_artifacts import canonical_json
     from validation.v03_ldmatrix import canonical_ir
     from validation.v03_toolchain import PUBLIC_ENVIRONMENT
@@ -1020,12 +1027,11 @@ def _build_formal_forecast_env(
     _git_cmd(work, "add", ".")
     _git_cmd(work, "commit", "-m", "Add manifest release and inputs")
 
-    # 3. Reviewed code commit (using actual current repo modules + patched v03_approvals pins).
-    repo_root = v03_plan.REPO_ROOT
+    # 3. Reviewed code commit (using archived sources and synthetic authority pins).
     from validation.v03_score_code import SCORE_CODE
 
     for rel in sorted(set(SCORE_CODE)):
-        src_path = repo_root / rel
+        src_path = source_root / rel
         if not src_path.is_file():
             continue
         raw = src_path.read_bytes()
@@ -1720,7 +1726,7 @@ def _build_formal_forecast_env(
     }
 
 
-def test_formal_forecast_part1_prepare_e2e_isolated_success():
+def test_formal_forecast_part1_prepare_e2e_isolated_success(_build_formal_forecast_env):
     """Real -I -S -B forecast Part 1: zero pre-auth imports, verified wheels, merged ptxas tool_outputs."""
     import base64
     import json
@@ -1833,7 +1839,7 @@ def test_formal_forecast_part1_prepare_e2e_isolated_success():
         assert proc_sp.returncode == 0, proc_sp.stdout + proc_sp.stderr
 
 
-def test_formal_forecast_decisions_33_validation_shadowing():
+def test_formal_forecast_decisions_33_validation_shadowing(_build_formal_forecast_env):
     """DECISIONS-33 & DECISIONS-33A: pre-auth module shadow checks (marker-file proofs per suffix family) and early SIGINT."""
     import ast
     import importlib.machinery
@@ -2123,7 +2129,7 @@ def test_formal_forecast_decisions_33_validation_shadowing():
         assert p_restore.stderr == ""
 
 
-def test_formal_forecast_part1_isolated_refusals_and_zero_wheel_opens():
+def test_formal_forecast_part1_isolated_refusals_and_zero_wheel_opens(_build_formal_forecast_env):
     """Real -I -S -B refusals with audit hook proving ZERO wheel opens for pre-wheel gates."""
     import json
     import subprocess
@@ -2281,7 +2287,9 @@ def test_formal_forecast_part1_isolated_refusals_and_zero_wheel_opens():
         assert proc_tamper.stderr == "Formal forecast failed: environment_before\n"
 
 
-def test_formal_forecast_part2_pre_marker_zero_body_opens_and_marker_reservation():
+def test_formal_forecast_part2_pre_marker_zero_body_opens_and_marker_reservation(
+    _build_formal_forecast_env,
+):
     """Part 2: pre-marker checks read ONLY indexes/metadata (zero fit bundle & zero AOT opens), then reserve exclusive marker."""
     import json
     import shutil
@@ -2521,7 +2529,9 @@ def test_formal_forecast_part2_pre_marker_zero_body_opens_and_marker_reservation
         assert (fx_prev_out["out_dir"] / "v03-predictions.json").read_bytes() == b"existing\n"
 
 
-def test_formal_forecast_part3_e2e_publication_and_verification():
+def test_formal_forecast_part3_e2e_publication_and_verification(
+    _build_formal_forecast_env, v03_final_dependency_checks
+):
     """Part 3 positive: full -I -S -B run publishes IR, 4 fixed outputs, and completion index last."""
     import json
     import subprocess
@@ -2669,7 +2679,9 @@ def test_formal_forecast_part3_e2e_publication_and_verification():
         assert (out_dir / "v03-forecast-run.json").read_bytes() == index_raw
 
 
-def test_formal_forecast_part3_frontend_errors_exact_4_tuple_and_verbatim_reason():
+def test_formal_forecast_part3_frontend_errors_exact_4_tuple_and_verbatim_reason(
+    _build_formal_forecast_env,
+):
     """Exact 4-tuple FRONTEND_ERRORS become per-config frozen_frontend (verbatim #86); OSError/FileNotFoundError/OutOfResources abort run."""
     import subprocess
     import tempfile
@@ -2773,7 +2785,7 @@ def test_formal_forecast_part3_frontend_errors_exact_4_tuple_and_verbatim_reason
             assert not (fx_abort["out_dir"] / "v03-forecast-run.json").exists()
 
 
-def test_formal_forecast_part3_post_marker_failures():
+def test_formal_forecast_part3_post_marker_failures(_build_formal_forecast_env):
     """Post-marker failures map to fixed rules, retain marker, and publish no completion index."""
     import subprocess
     import tempfile
@@ -2922,7 +2934,7 @@ def test_formal_forecast_part3_post_marker_failures():
         assert not (fx_fit_bad["out_dir"] / "v03-forecast-run.json").exists()
 
 
-def test_formal_forecast_decisions_36_all_four_items():
+def test_formal_forecast_decisions_36_all_four_items(_build_formal_forecast_env):
     """DECISIONS-36 real -I -S -B tests for NvidiaTool.path ordering, wheel-outside-checkout, CLI strictness, and fd 1/2 output boundary."""
     import json
     import subprocess
@@ -3268,7 +3280,7 @@ def test_formal_forecast_decisions_36_all_four_items():
         assert p_closed_in.stderr == "Formal forecast failed: usage\n"
 
 
-def test_formal_forecast_part4_private_failure_evidence():
+def test_formal_forecast_part4_private_failure_evidence(_build_formal_forecast_env):
     """Part 4 (SCHEMAS-v10 §9 + DECISIONS-35 item 3): post-marker exclusive v03-forecast-failure-private.json."""
     import base64
     import subprocess
@@ -3490,7 +3502,7 @@ def test_formal_forecast_part4_private_failure_evidence():
             fx_ro["ev_dir"].chmod(0o700)
 
 
-def test_decisions_38_ptxas_selector_process_gate():
+def test_decisions_38_ptxas_selector_process_gate(_build_formal_forecast_env):
     """DECISIONS-38 item 1: audit hook active during selector window blocks unapproved executables/argv BEFORE spawn."""
     import json
     import subprocess
@@ -3684,7 +3696,9 @@ def test_decisions_38_ptxas_selector_process_gate():
         assert not list(fx_dead_hook["out_dir"].glob(".v03-forecast-*.started.json"))
 
 
-def test_decisions_39_private_failure_evidence_interrupts_and_system_exit():
+def test_decisions_39_private_failure_evidence_interrupts_and_system_exit(
+    _build_formal_forecast_env,
+):
     """DECISIONS-39: SystemExit in evidence write keeps first error; KI in write chains __cause__ & exits 130; post-marker KI/SystemExit write evidence once."""
     import json
     import subprocess
@@ -3840,7 +3854,9 @@ def test_decisions_39_private_failure_evidence_interrupts_and_system_exit():
         assert not (fx5["out_dir"] / "v03-forecast-run.json").exists()
 
 
-def test_decisions_37_items_1_and_3_expected_outputs_and_file_name_delegation(monkeypatch):
+def test_decisions_37_items_1_and_3_expected_outputs_and_file_name_delegation(
+    _build_formal_forecast_env, monkeypatch
+):
     """DECISIONS-37 items 1 & 3: publish_index binds self-checked bytes (refusing disk substitution)
     and _is_valid_aot_basename delegates directly to v03_artifacts.file_name."""
     import json

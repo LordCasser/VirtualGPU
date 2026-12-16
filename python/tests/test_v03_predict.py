@@ -1,115 +1,44 @@
 """Exercise the registered frontend dispatch with synthetic compiler boundaries."""
 
+import os
+import subprocess
 import sys
 from types import SimpleNamespace
 
 import pytest
-from virtualgpu.frontend import compiler, triton_attention, triton_gemm
 
 from validation.v03_predict import extract_config
 
 GEMM_CASE = {"shape": [80, 96, 128]}
 GEMM_CONFIG = {"tile": [32, 64, 16], "group_m": 2, "num_warps": 4, "num_stages": 3}
-ATTENTION_CASE = {"batch": 1}
-ATTENTION_CONFIG = {"num_warps": 4, "num_stages": 2}
-CONSTANTS = (8, 2, 96, 64, True, 0.1803, 32, 64)
 
 
 def unexpected(*args, **kwargs):
     pytest.fail("Unexpected batch, dynamic import, or cache path")
 
 
-@pytest.fixture
-def frontends(monkeypatch):
-    kernel = SimpleNamespace(
-        __name__="fixture",
-        params=[SimpleNamespace(name=name) for name in ("BM", "BN", "CAUSAL")],
+def test_single_config_uses_uncached_compile(v03_final_checkout):
+    # Run the registered compiler boundary checks with the matching frontend modules.
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-I",
+            "-B",
+            "-c",
+            "import os, sys; sys.path[:0] = [os.getcwd(), os.path.abspath('python')]; "
+            "import pytest; raise SystemExit(pytest.main(sys.argv[1:]))",
+            "-q",
+            "-p",
+            "no:cacheprovider",
+            "python/tests/test_v03_predict.py::test_single_config_uses_uncached_compile",
+        ],
+        cwd=v03_final_checkout,
+        env={**os.environ, "PYTEST_DISABLE_PLUGIN_AUTOLOAD": "1"},
+        capture_output=True,
+        text=True,
+        timeout=30,
     )
-
-    def launch_spec(case, config):
-        assert (case, config) == (ATTENTION_CASE, ATTENTION_CONFIG)
-        return (3, 8, 1), CONSTANTS, ATTENTION_CONFIG
-
-    for name, attributes in (
-        ("validation.runner", {"dense_gemm": kernel}),
-        ("validation.attention", {"fused_attention": kernel, "launch_spec": launch_spec}),
-        (
-            "validation.attention_runner",
-            {"_AOT_POINTERS": tuple(compiler.MockTensor("f16") for _ in range(5))},
-        ),
-        ("triton", {}),
-    ):
-        monkeypatch.setitem(sys.modules, name, SimpleNamespace(**attributes))
-    for name in (
-        "_can_import_kernel",
-        "_aot_worker",
-        "compile_triton_aot_batch",
-        "_compute_aot_cache_key",
-    ):
-        monkeypatch.setattr(compiler, name, unexpected)
-    monkeypatch.setattr(triton_gemm, "compile_triton_aot_batch", unexpected)
-    monkeypatch.setattr(triton_gemm, "_compute_ir_cache_key", unexpected)
-    return kernel
-
-
-@pytest.mark.parametrize(
-    ("family", "module", "target", "case", "config"),
-    [
-        ("gemm", "validation.runner", "sm_89", GEMM_CASE, GEMM_CONFIG),
-        ("attention", "validation.attention", "sm_121", ATTENTION_CASE, ATTENTION_CONFIG),
-    ],
-)
-def test_single_config_uses_uncached_compile(
-    monkeypatch, frontends, family, module, target, case, config
-):
-    frontend = triton_gemm if family == "gemm" else triton_attention
-    calls = []
-
-    def specialize(**kwargs):
-        assert kwargs["fn"] is frontends
-        assert kwargs["target_arch"] == target
-        calls.append(kwargs)
-        return {}, {}, {}, {}
-
-    assembled = object()
-
-    def compile_config(source, *, target: tuple, options):
-        assert source.fn is frontends
-        assert target == ("cuda", int(expected_target.removeprefix("sm_")), 32)
-        assert options["num_warps"] == config["num_warps"]
-        assert options["num_stages"] == config["num_stages"]
-        calls.append("compiled")
-        return SimpleNamespace(
-            asm={"ptx": ".version 8.0", "ttgir": "module {}"}, metadata=SimpleNamespace()
-        )
-
-    expected_target = target
-    monkeypatch.setitem(
-        sys.modules, "triton", SimpleNamespace(__version__="3.9.0", compile=compile_config)
-    )
-    monkeypatch.setitem(
-        sys.modules, "triton.backends.compiler", SimpleNamespace(GPUTarget=lambda *a: a)
-    )
-    monkeypatch.setitem(sys.modules, "triton.compiler", SimpleNamespace(ASTSource=SimpleNamespace))
-    monkeypatch.setattr(compiler, "run_ptxas_verbose", lambda *a, **k: assembled)
-    monkeypatch.setattr(frontend, "specialize_triton_call", specialize)
-
-    def assemble(*args, **kwargs):
-        artifacts = args[1] if args else kwargs["artifacts"]
-        assert artifacts.ptxas is assembled
-        return {"fixture": True}
-
-    monkeypatch.setattr(frontend, f"_assemble_{family}_kernel_ir", assemble)
-    assert extract_config(family, module, target, case, config) == {"fixture": True}
-    assert len(calls) == 2
-    assert calls[1] == "compiled"
-    args = calls[0]["args"]
-    if family == "gemm":
-        assert args[3:] == tuple(case["shape"])
-        assert [ptr.data_ptr() for ptr in args[:3]] == [0x10000] * 3
-    else:
-        assert args[5:] == CONSTANTS[:4]
-        assert calls[0]["kwargs"]["CAUSAL"] is True
+    assert result.returncode == 0, result.stdout + result.stderr
 
 
 @pytest.mark.parametrize(

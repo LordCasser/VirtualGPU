@@ -897,8 +897,8 @@ def test_verify_diagnostic_checkout_checks_tag_build_profile_and_sources(tmp_pat
         )
 
 
-def test_diagnostic_module_closure_and_scoring_prediction_closures():
-    root = v03_plan.REPO_ROOT
+def test_diagnostic_module_closure_and_scoring_prediction_closures(v03_final_dependency_checks):
+    root = v03_final_dependency_checks
     tracked = sorted(
         set(v03_plan.git("ls-files", "-z", "--", "*.py").decode().rstrip("\0").split("\0"))
         | {"validation/v03_near_l2_diagnostic.py"}

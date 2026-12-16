@@ -1744,14 +1744,14 @@ def test_runtime_provisioning_checks_locations_before_opening_formal_wheel(monke
         environment._observe_provisioning(None, "/checkout", ["/stdlib"], args)
 
 
-def test_extracted_fit_closure_matches_previous_source_bytes_and_is_bound():
+def test_extracted_fit_closure_matches_previous_source_bytes_and_is_bound(v03_final_checkout):
     from validation.v03_approvals import CODE_ROOTS
     from validation.v03_artifacts import canonical_json
     from validation.v03_dependencies import APPROVED_SITES, import_closure
     from validation.v03_fit_closure import tagged_fit_sources
     from validation.v03_score_code import SCORE_CODE
 
-    checkout = Path(environment.__file__).resolve().parents[1]
+    checkout = v03_final_checkout
     candidates = {
         path.relative_to(checkout).as_posix()
         for root in ("validation", "python/virtualgpu", "microbench")

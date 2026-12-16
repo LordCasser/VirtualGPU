@@ -15363,7 +15363,7 @@ def test_plan_b_attempt2_paths_and_v03_final_2_tag(tmp_path: Path) -> None:
 
     # 2. Only old v0.3-final tag exists (no v0.3-final-2): must be rejected
     repo_old_tag = tmp_path / "only_old_tag"
-    shutil.copytree(repo, repo_old_tag)
+    shutil.copytree(repo, repo_old_tag, symlinks=True)
     _git(repo_old_tag, "tag", "-d", "v0.3-final-2")
     _git(repo_old_tag, "tag", "-f", "-a", "v0.3-final", "-m", "legacy tag on HEAD", tag_commit)
     with pytest.raises(entry.CheckError, match=r"Git command failed with exit status 128"):
@@ -15372,7 +15372,7 @@ def test_plan_b_attempt2_paths_and_v03_final_2_tag(tmp_path: Path) -> None:
 
     # 3. refs/tags/v0.3-final-2 pointing to an annotated tag object whose header says 'tag v0.3-final': rejected
     repo_bad_hdr = tmp_path / "bad_tag_header"
-    shutil.copytree(repo, repo_bad_hdr)
+    shutil.copytree(repo, repo_bad_hdr, symlinks=True)
     legacy_tag_oid = _git(repo_bad_hdr, "rev-parse", "--verify", "refs/tags/v0.3-final")
     _git(repo_bad_hdr, "update-ref", "refs/tags/v0.3-final-2", legacy_tag_oid)
     with pytest.raises(entry.CheckError, match=r"does not point to v0\.3-final-2 commit"):
@@ -15381,7 +15381,7 @@ def test_plan_b_attempt2_paths_and_v03_final_2_tag(tmp_path: Path) -> None:
 
     # 3b. Lightweight ref (refs/tags/v0.3-final-2 pointing directly to commit): rejected
     repo_lightweight = tmp_path / "lightweight_tag"
-    shutil.copytree(repo, repo_lightweight)
+    shutil.copytree(repo, repo_lightweight, symlinks=True)
     _git(repo_lightweight, "tag", "-f", "v0.3-final-2", tag_commit)
     with pytest.raises(entry.CheckError, match=r"must resolve to an annotated tag object"):
         with entry.StrictOfflineGitReader(str(repo_lightweight), git_pin=git_pin) as gr:
@@ -15389,7 +15389,7 @@ def test_plan_b_attempt2_paths_and_v03_final_2_tag(tmp_path: Path) -> None:
 
     # 4. Only old validation/v03-approvals/matrix.json (no attempt-2/matrix.json): rejected
     repo_old_only = tmp_path / "old_path_only"
-    shutil.copytree(repo, repo_old_only)
+    shutil.copytree(repo, repo_old_only, symlinks=True)
     _git(repo_old_only, "update-ref", "refs/remotes/origin/main", tag_commit)
     with entry.StrictOfflineGitReader(str(repo_old_only), git_pin=git_pin) as gr:
         with pytest.raises(entry.CheckError, match=r"attempt-2/matrix\.json: never introduced"):
@@ -15397,7 +15397,7 @@ def test_plan_b_attempt2_paths_and_v03_final_2_tag(tmp_path: Path) -> None:
 
     # 5. Mixed paths: attempt-2/matrix.json + legacy validation/v03-approvals/fit.json (no attempt-2/fit.json): rejected
     repo_mix = tmp_path / "mixed_paths"
-    shutil.copytree(repo, repo_mix)
+    shutil.copytree(repo, repo_mix, symlinks=True)
     _git(repo_mix, "checkout", "-b", "mix-main", matrix_ref["commit"])
     _commit_file(
         repo_mix,
@@ -15416,7 +15416,7 @@ def test_plan_b_attempt2_paths_and_v03_final_2_tag(tmp_path: Path) -> None:
 
     # 6. Active attempt-2 path present in v0.3-final-2 tag tree: rejected by DECISIONS-16 A1 absence gate
     repo_in_tag = tmp_path / "active_in_tag"
-    shutil.copytree(repo, repo_in_tag)
+    shutil.copytree(repo, repo_in_tag, symlinks=True)
     _git(repo_in_tag, "checkout", "-b", "bad-tag-branch", tag_commit)
     _commit_file(
         repo_in_tag,

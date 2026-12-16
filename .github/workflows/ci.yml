@@ -82,6 +82,12 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Fetch the published validation snapshots
+        run: >-
+          git fetch --no-tags --depth=1 https://github.com/VirtualGPU/VirtualGPU.git
+          refs/tags/v0.3-final-2:refs/tags/v0.3-final-2
+          73015f9b8e880a2b840b457620cbfeb80d9ac875:refs/validation/r1-gb10-source
+
       - name: Setup Rust
         run: rustup toolchain install stable --profile minimal
 

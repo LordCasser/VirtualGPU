@@ -64,11 +64,11 @@ def test_dynamic_mapping_cannot_move_to_changed_source(tmp_path):
         import_closure(tmp_path, ("entry",), tracked, approved)
 
 
-def test_both_approved_workload_modules_and_scoring_closures_are_bound():
+def test_both_approved_workload_modules_and_scoring_closures_are_bound(v03_final_dependency_checks):
     from validation import v03_plan, v03_predict, v03_score
     from validation.v03_dependencies import APPROVED_SITES
 
-    root = v03_plan.REPO_ROOT
+    root = v03_final_dependency_checks
     tracked = v03_plan.git("ls-files", "-z", "--", "*.py").decode().rstrip("\0").split("\0")
     score = import_closure(root, ("validation.v03_score",), tracked, APPROVED_SITES)
     prediction = import_closure(
@@ -87,12 +87,11 @@ def test_both_approved_workload_modules_and_scoring_closures_are_bound():
     v03_predict.verify_prediction_dependencies()
 
 
-def test_registered_compiler_sites_are_invalidated_by_source_change(tmp_path):
-    from validation import v03_plan
+def test_registered_compiler_sites_are_invalidated_by_source_change(tmp_path, v03_final_checkout):
     from validation.v03_dependencies import APPROVED_SITES
 
     compiler = "python/virtualgpu/frontend/compiler.py"
-    source = (v03_plan.REPO_ROOT / compiler).read_text(encoding="utf-8")
+    source = (v03_final_checkout / compiler).read_text(encoding="utf-8")
     tracked = write_sources(
         tmp_path,
         {
@@ -175,14 +174,15 @@ def test_registered_absolute_git_call_is_bound_to_its_exact_arguments(tmp_path):
         )
 
 
-def test_strict_git_launches_are_registered_one_by_one_and_bound_to_their_source(tmp_path):
-    from validation import v03_plan
+def test_strict_git_launches_are_registered_one_by_one_and_bound_to_their_source(
+    tmp_path, v03_final_checkout
+):
     from validation.v03_dependencies import APPROVED_SITES
 
     path = "validation/v03_approvals.py"
     registered = sorted((site.owner, site.position) for site in APPROVED_SITES if site.path == path)
     assert [owner for owner, _ in registered] == [("_StrictGit", "_run"), ("_StrictGit", "object")]
-    source = (v03_plan.REPO_ROOT / path).read_text(encoding="utf-8")
+    source = (v03_final_checkout / path).read_text(encoding="utf-8")
     assert source.count("subprocess.Popen(") == 2 and "executable=" not in source
     helpers = {"validation/v03_artifacts.py": ""}
     roots = ("validation.v03_approvals",)
