@@ -33,6 +33,7 @@ def test_example_and_clean_profiles_pass_sanity_errors() -> None:
     assert sanity_errors(example) == []
 
     for name in (
+        "ascend910b2.json",
         "ascend910b3.json",
         "gb10.json",
         "l4.json",

@@ -926,11 +926,14 @@ static std::vector<uint32_t> make_chase_table(uint64_t num_slots) {
 int main(int argc, char** argv) {
     int device_id = 0;
     int samples = 15;
+    uint32_t ai_cores = 20;
     for (int i = 1; i < argc; ++i) {
         if (std::strcmp(argv[i], "--device") == 0 && i + 1 < argc) {
             device_id = std::atoi(argv[++i]);
         } else if (std::strcmp(argv[i], "--samples") == 0 && i + 1 < argc) {
             samples = std::atoi(argv[++i]);
+        } else if (std::strcmp(argv[i], "--ai-cores") == 0 && i + 1 < argc) {
+            ai_cores = static_cast<uint32_t>(std::atoi(argv[++i]));
         }
     }
 
@@ -943,7 +946,6 @@ int main(int argc, char** argv) {
     ACL_CHECK(aclrtCreateEvent(&ev_start));
     ACL_CHECK(aclrtCreateEvent(&ev_stop));
 
-    const uint32_t ai_cores = 20;
     const uint64_t bytes_1g = 1024ULL * 1024ULL * 1024ULL;
     const uint64_t flush_bytes = 384ULL * 1024ULL * 1024ULL;
 
@@ -967,7 +969,15 @@ int main(int argc, char** argv) {
     };
 
     const int warmup = 3;
-    std::vector<uint32_t> active_list = {1, 2, 4, 8, 10, 15, 20};
+    std::vector<uint32_t> active_list;
+    if (ai_cores == 20) {
+        active_list = {1, 2, 4, 8, 10, 15, 20};
+    } else {
+        for (uint32_t ac : {1u, 2u, 4u, 8u, 12u, 16u, 20u, 24u, 32u}) {
+            if (ac < ai_cores) active_list.push_back(ac);
+        }
+        active_list.push_back(ai_cores);
+    }
 
     std::printf("{\n");
     std::printf("  \"device_id\": %d,\n", device_id);
@@ -1027,10 +1037,10 @@ int main(int argc, char** argv) {
         std::printf(",\n");
     }
 
-    // 3. L2 Read curve vs active AI Cores (64 MiB warm buffer x 8 repeats = 512 MiB)
+    // 3. L2 Read curve vs active AI Cores (64 MiB warm buffer x 64 repeats = 4 GiB)
     {
         const uint64_t l2_buf_bytes = 64ULL * 1024ULL * 1024ULL;
-        const uint32_t rep = 8;
+        const uint32_t rep = 64;
         std::printf("  \"l2_read_by_active_cores\": [\n");
         for (size_t i = 0; i < active_list.size(); ++i) {
             uint32_t ac = active_list[i];
@@ -1081,7 +1091,7 @@ int main(int argc, char** argv) {
         for (size_t i = 0; i < sizes_mb.size(); ++i) {
             uint64_t mb = sizes_mb[i];
             uint64_t sz = mb * 1024ULL * 1024ULL;
-            uint32_t rep = (mb <= 64) ? 8 : (mb <= 256 ? 4 : 1);
+            uint32_t rep = static_cast<uint32_t>(std::max<uint64_t>(1, 2048 / mb));
             for (int w = 0; w < warmup; ++w) {
                 stream_read_kernel<<<ai_cores, nullptr, stream>>>(
                     (uint8_t*)d_buf, (uint8_t*)d_sink, sz / 4, rep);
@@ -1285,7 +1295,7 @@ int main(int argc, char** argv) {
         std::printf("  \"launch_overhead_1core_us\": ");
         print_samples(dev_1);
         std::printf(",\n");
-        std::printf("  \"launch_overhead_20core_us\": ");
+        std::printf("  \"launch_overhead_fullcore_us\": ");
         print_samples(dev_20);
         std::printf(",\n");
         std::printf("  \"host_launch_overhead_us\": ");
@@ -1363,14 +1373,28 @@ int main(int argc, char** argv) {
             uint32_t cores;
             uint32_t bytes_per_core;
         };
-        std::vector<MlpCfg> pts = {
-            {1, 4096},    {2, 4096},    {4, 4096},    {8, 4096},
-            {12, 4096},   {16, 4096},   {20, 4096},   {12, 8192},
-            {16, 8192},   {20, 8192},   {12, 16384},  {16, 16384},
-            {20, 16384},  {12, 32768},  {16, 32768},  {20, 32768},
-            {12, 65536},  {16, 65536},  {20, 65536},  {16, 131072},
-            {20, 131072}, {16, 262144}, {20, 262144},
+        std::vector<MlpCfg> pts;
+        uint64_t last_bif = 0;
+        auto add_mlp_cores = [&](uint32_t bpc, std::initializer_list<uint32_t> base_cores) {
+            auto push_unique = [&](uint32_t c) {
+                uint64_t bif = static_cast<uint64_t>(c) * static_cast<uint64_t>(bpc);
+                if (bif > last_bif) {
+                    pts.push_back({c, bpc});
+                    last_bif = bif;
+                }
+            };
+            for (uint32_t c : base_cores) {
+                if (c < ai_cores) push_unique(c);
+            }
+            push_unique(ai_cores);
         };
+        add_mlp_cores(4096, {1, 2, 4, 8, 12, 16, 20});
+        add_mlp_cores(8192, {12, 16, 20});
+        add_mlp_cores(16384, {12, 16, 20});
+        add_mlp_cores(32768, {12, 16, 20});
+        add_mlp_cores(65536, {12, 16, 20});
+        add_mlp_cores(131072, {16, 20});
+        add_mlp_cores(262144, {16, 20});
         auto run_mlp_suite = [&](const char* key, bool is_dram) {
             const uint64_t buf_bytes = is_dram ? bg_bytes : l2_mlp_bytes;
             const uint64_t buf_floats = buf_bytes / sizeof(float);
@@ -1446,7 +1470,11 @@ int main(int argc, char** argv) {
 
     // 13. M2: Loaded Latency & Latency-vs-BW Curves (L2 warm & DRAM cold)
     {
-        std::vector<uint32_t> bg_core_list = {0, 1, 2, 4, 8, 12, 16, 19};
+        std::vector<uint32_t> bg_core_list;
+        for (uint32_t bgc : {0u, 1u, 2u, 4u, 8u, 12u, 16u, 20u}) {
+            if (bgc + 1 < ai_cores) bg_core_list.push_back(bgc);
+        }
+        if (ai_cores > 1) bg_core_list.push_back(ai_cores - 1);
         auto run_loaded_lat = [&](const char* key_curve, const char* key_loaded,
                                   uint64_t chase_bytes, uint64_t bg_scan_bytes,
                                   uint32_t hops, bool flush_l2) {
@@ -1530,8 +1558,19 @@ int main(int argc, char** argv) {
 
     // 14. M2: L2 Miss-Merging by Sharing Degree (cold L2 DRAM buffer)
     {
-        const std::vector<uint32_t> n_list = {4, 8, 16, 20};
-        const std::vector<uint32_t> r_list = {1, 2, 4, 5, 10, 20};
+        std::vector<uint32_t> n_list;
+        for (uint32_t n : {4u, 8u, 16u}) {
+            if (n < ai_cores) n_list.push_back(n);
+        }
+        n_list.push_back(ai_cores);
+        std::vector<uint32_t> r_list;
+        if (ai_cores == 20) {
+            r_list = {1, 2, 4, 5, 10, 20};
+        } else {
+            for (uint32_t r : {1u, 2u, 3u, 4u, 6u, 8u, 12u, 16u, 24u, 32u}) {
+                if (r <= ai_cores) r_list.push_back(r);
+            }
+        }
         const std::vector<uint32_t> k_list = {4096, 16384, 65536};
         const uint32_t steps = 128;
         const int merge_samples = std::max(3, std::min(samples, 7));

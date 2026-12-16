@@ -402,8 +402,11 @@ def build_ascend_profile(
 
     # Launch overhead and per-core launch delta
     ov1 = [float(x) for x in raw["launch_overhead_1core_us"]]
-    ov20 = [float(x) for x in raw["launch_overhead_20core_us"]]
-    per_core_ns = [max(1.0, (b - a) * 1e3 / max(ai_cores - 1, 1)) for a, b in zip(ov1, ov20)]
+    ov_full = [
+        float(x)
+        for x in raw.get("launch_overhead_fullcore_us", raw.get("launch_overhead_20core_us", []))
+    ]
+    per_core_ns = [max(1.0, (b - a) * 1e3 / max(ai_cores - 1, 1)) for a, b in zip(ov1, ov_full)]
 
     # Ascend 910B has no hardware register-spill path; populate schema-required spill
     # fields as estimated on-chip/L2 equivalents with wide uncertainty so provenance stays honest.
@@ -603,7 +606,7 @@ def build_ascend_profile(
             "per_cta_launch_latency_ns": _mv(
                 per_core_ns,
                 unit="ns",
-                method="ascendc_queued_empty_kernel_1_vs_20_core_delta",
+                method=f"ascendc_queued_empty_kernel_1_vs_{ai_cores}_core_delta",
             ),
         },
         "cta_dispatch": {

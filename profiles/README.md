@@ -9,6 +9,7 @@ To add your GPU, see [contributing a profile](../docs/guides/contributing-a-prof
 | File | SKU | Arch | Memory | Revision | Source | Clocks | Driver / Toolkit |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | [`a100-80gb.json`](a100-80gb.json) | NVIDIA A100-SXM4-80GB | `sm_80` | Discrete (HBM2e) | `0.21.0-posthoc` | `partial` | Unlocked (Linux, 1410 MHz SM / 1593 MHz Mem) | `580.82.07` / `13.0` |
+| [`ascend910b2.json`](ascend910b2.json) | Huawei Ascend 910B2 | `ascend910b2` | Discrete (HBM2e) | `0.3.2-ascend` | `partial` | Unlocked (Linux, 1800 MHz Cube) | `26.2.rc1` / `CANN 9.2.1` |
 | [`ascend910b3.json`](ascend910b3.json) | Huawei Ascend 910B3 | `ascend910b3` | Discrete (HBM2e) | `0.3.2-ascend` | `partial` | Unlocked (Linux, 1800 MHz Cube) | `26.1.1` / `CANN 9.2.1` |
 | [`gb10.json`](gb10.json) | NVIDIA GB10 (DGX Spark) | `sm_121` | Unified (LPDDR5X) | `0.22.0-posthoc` | `partial` | Unlocked (2411 to 2561 MHz SM / 8533 MHz Mem) | `580.173.02` / `13.0` |
 | [`gb10-0.23.0.json`](gb10-0.23.0.json) | NVIDIA GB10 (DGX Spark) | `sm_121` | Unified (LPDDR5X) | `0.23.0` | `partial` (spill reloads carried as provisional) | Unlocked (2389.1 to 2563.5 MHz SM / 8533 MHz Mem) | `580.173.02` / `13.0` |

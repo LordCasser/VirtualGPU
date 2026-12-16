@@ -16,10 +16,12 @@ bisheng -xcce microbench/ascend/vgpu_ascend_bench.cpp \
   -L"${ARCH_DIR}/lib64" -lascendcl -lruntime -lstdc++ -lm \
   -o vgpu_ascend_bench
 
-./vgpu_ascend_bench --device 0 --samples 15 > raw_bench.json
+./vgpu_ascend_bench --device 0 --samples 15 --ai-cores 20 > raw_bench.json
 
 python3 microbench/ascend/collect_ascend_profile.py \
   --raw-json raw_bench.json \
   --platform-ini "${ARCH_DIR}/data/platform_config/Ascend910B3.ini" \
   --out profiles/ascend910b3.json
 ```
+
+Pass `--ai-cores 24`, `--soc Ascend910B2`, `--sku "Huawei Ascend 910B2"`, and `Ascend910B2.ini` for Ascend 910B2.
